@@ -59,10 +59,39 @@ flowchart LR
     web -.->|"Future: manage and share routes"| hub
 ```
 
+### Understanding the containers and providers
+
+The proposed first version has a **web frontend** and one **Node.js API**.
+The API prepares routes and generates situations. A route hub for accounts,
+saved routes, and sharing is a future component; whether it is part of the
+same backend or a separate service is not yet decided.
+
+The three providers describe roles, not necessarily three separate services:
+
+- **Map display provider:** supplies the tiles or map data displayed in the
+  frontend. OpenStreetMap provides the underlying geographic data; a tile
+  service can render that data for display.
+- **Routing provider:** calculates a road-following path between selected
+  waypoints. An existing engine such as OSRM can do this using OpenStreetMap
+  data. It can be accessed as a service or self-hosted; self-hosting also
+  requires operating the engine and maintaining its road data.
+- **Road data provider:** supplies road-network information around the route,
+  such as connected roads, their directions, and known restrictions. This
+  helps identify intersection arms for the tulip diagram; a route or turn
+  instruction alone may not describe all the other roads at a junction.
+
+For example, at a four-way junction, the routing provider identifies the
+route's chosen exit, while road data helps describe the other arms to draw.
+The roles may use the same OpenStreetMap data, and one service may fulfill
+multiple roles if it provides enough compatible information. Providers have
+not yet been selected; external services are not mandatory, although
+self-hosting introduces operational responsibilities.
+
 The browser generates the PDF from the same structured situations used in the
 preview, using a suitable browser-side library. The API returns diagram geometry,
-not an opaque image. A future implementation could move PDF generation behind
-an API without changing the route domain model.
+not an opaque image; the frontend draws the tulips for display and export.
+A future implementation could move PDF generation behind an API without
+changing the route domain model.
 
 ## C4 level 3: API application components
 
