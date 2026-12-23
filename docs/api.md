@@ -1,0 +1,137 @@
+# Route calculator API
+
+The Node.js and TypeScript API calculates **driving routes** through ordered
+waypoints using an OSRM-compatible server. It currently returns route geometry,
+distance, and duration; it does not generate intersection situations, save
+routes, or export PDFs. See [architecture.md](architecture.md) for the
+broader planned design and [frontend.md](frontend.md) for the map application.
+
+## Run locally
+
+Use Node.js 20.19 or later on the 20.x line, or Node.js 22.12 or later, and
+npm. From the repository root:
+
+```sh
+cd api
+npm ci
+npm run build
+npm start
+```
+
+The API listens on `127.0.0.1:3000` by default. `npm run build` compiles the
+TypeScript to `api/dist`; rerun it after changing API code before restarting.
+Run `npm test` in `api` to build and run the API tests against a local mock
+OSRM server. The tests do not establish availability of the live provider.
+
+### Configuration
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | API listening port, an integer from 1 to 65535. |
+| `OSRM_URL` | `https://router.project-osrm.org/` | Base URL of a trusted OSRM-compatible server; path prefixes are supported. |
+
+For example, after building, start the API with a local OSRM service:
+
+```sh
+OSRM_URL=http://127.0.0.1:5000 npm start
+```
+
+`OSRM_URL` must be an HTTP(S) URL without credentials, a query string, or a
+fragment. The API reads it from its environment, not from requests. If `PORT`
+changes, update the frontend development proxy or deployment configuration to
+match; see [frontend.md](frontend.md).
+
+## Calculate a route
+
+`POST /api/routes` accepts a JSON body containing an ordered `waypoints`
+array. Provide 2 to 50 points. Each point must have numeric, finite `latitude`
+and `longitude` values in decimal degrees, within -90 to 90 and -180 to 180
+respectively. The request body is limited to 16,384 bytes.
+
+```sh
+curl -X POST http://127.0.0.1:3000/api/routes \
+  -H 'Content-Type: application/json' \
+  -d '{"waypoints":[{"latitude":52.1,"longitude":5.2},{"latitude":52.2,"longitude":5.3}]}'
+```
+
+A successful response has HTTP status `200` and this shape (values are
+illustrative, not a real route):
+
+```json
+{
+  "geometry": {
+    "type": "LineString",
+    "coordinates": [[5.2, 52.1], [5.3, 52.2]]
+  },
+  "distance": 1200,
+  "duration": 90
+}
+```
+
+The geometry is a GeoJSON LineString: each coordinate is
+`[longitude, latitude]`, unlike the named fields in the request. Distance is
+in metres and duration is the OSRM estimate in seconds. Neither is a
+guarantee of actual travel conditions.
+
+### Errors
+
+Errors are JSON objects with an `error` message. Clients should not treat an
+error as a route.
+
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid JSON, waypoint count, or coordinates. |
+| `404` | Unknown endpoint. |
+| `405` | Method other than POST on `/api/routes`; the response includes `Allow: POST`. |
+| `413` | Request body exceeds 16,384 bytes. |
+| `422` | OSRM reports `NoRoute` or `NoSegment`: no route was found or a point could not be matched to the road network. |
+| `502` | The provider is unavailable, times out, rejects the request, or returns unusable data. |
+| `500` | Unexpected API error. |
+
+For example:
+
+```json
+{"error":"No driving route could be found for these waypoints."}
+```
+
+## How it works
+
+1. `src/server.ts` validates configuration and starts the HTTP server on
+   loopback. `src/app.ts` implements the HTTP handler and route calculation.
+2. The API validates the incoming JSON before contacting OSRM. It converts
+   each point to OSRM's `longitude,latitude` order, preserving waypoint order.
+3. It requests `route/v1/driving` with `overview=full`,
+   `geometries=geojson`, and `steps=false`. A ten-second timeout is applied
+   to the provider request.
+4. It checks the provider response and returns the first route's validated
+   geometry, distance, and duration. Invalid or failed responses are reported
+   explicitly rather than producing a route.
+
+OSRM snaps waypoints to its road network. Its driving profile and available
+map data determine the route, which may not exactly pass through the selected
+coordinates. Verify the resulting route, access restrictions, and current road
+conditions before using it. The API does not currently return snapped points,
+turn instructions, intersection branches, or roundabout situations.
+
+## Provider, privacy, and deployment considerations
+
+- OSRM is open-source software, but a hosted server may have its own costs
+  and usage terms. The default public demo is shared and has usage restrictions
+  and no availability guarantee. It is a development default, not a
+  production service commitment. Consult the current
+  [OSRM usage policy](https://github.com/Project-OSRM/osrm-backend/wiki/Api-usage-policy)
+  and the chosen server's own terms, coverage, capacity, and attribution
+  requirements before deployment.
+- Route coordinates are sent to both this API and the configured OSRM server
+  when the user calculates a route. Consider provider logging, privacy,
+  retention, and data-processing requirements when choosing a service.
+- The API listens only on `127.0.0.1` and does not serve the frontend. A
+  deployment needs an appropriately configured HTTPS reverse proxy that
+  serves the frontend and forwards `/api` requests to the API. Review access
+  controls, request limits, monitoring, and provider limits before making it
+  public; the current code does not implement authentication or rate limiting.
+- The API currently integrates OSRM directly in `src/app.ts`. If replacing the
+  provider, preserve or intentionally version the public response contract,
+  recheck coordinate order and units, handle failures, and update the tests
+  and documentation. Intersection data needs separate design; a route line
+  alone does not reliably describe all junction branches.

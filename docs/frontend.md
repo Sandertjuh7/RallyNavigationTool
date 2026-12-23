@@ -1,0 +1,57 @@
+# Frontend
+
+The React and TypeScript frontend displays an OpenStreetMap-based map and
+lets users select, reorder, and remove waypoints. It requests a driving route
+from the [route calculator API](api.md) and displays the route, distance, and
+estimated duration.
+
+## Run locally
+
+Use Node.js 20.19 or later on the 20.x line, or Node.js 22.12 or later, and
+npm. Start the API separately as described in [api.md](api.md), then run the
+frontend from the repository root:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the address printed by Vite. Run `npm run build` in `frontend` to
+type-check and create the production files in `frontend/dist`.
+
+Vite proxies `/api` requests to `http://127.0.0.1:3000` during development.
+If the API's `PORT` is changed, update the proxy in `frontend/vite.config.ts`.
+The development proxy is not a production server configuration.
+
+## Using the map
+
+- Click the map or enter decimal-degree coordinates to add waypoints.
+- Drag a waypoint's dotted handle to reorder it, or focus the handle and use
+  the up and down arrow keys. Remove individual points or clear them all.
+- With 2 to 50 waypoints, select **Calculate driving route**. The map shows
+  the route with its distance and estimated duration. Changing the waypoint
+  list clears the displayed route; calculate again to see the new route.
+- Waypoints and routes are held in memory only and are lost on reload.
+  Saving, PDF export, and rallybook situations are not implemented yet.
+
+OSRM may snap selected points to nearby roads; check the resulting route and
+road conditions before use. The map reports tile loading errors, while route
+errors are shown alongside the calculate button.
+
+## How it works
+
+`src/App.tsx` owns waypoint order and route state. React Leaflet displays the
+map, numbered waypoint markers, and the calculated route. When the user
+requests a route, the frontend sends the waypoint coordinates to
+`POST /api/routes`, validates the response, and converts its GeoJSON
+`[longitude, latitude]` coordinates to Leaflet's `[latitude, longitude]`
+order. Changes to the waypoints clear the route and cancel an in-flight
+request so an outdated result is not shown. See [api.md](api.md) for the
+endpoint contract and units.
+
+The preview loads tiles from OpenStreetMap's public tile service and shows
+OpenStreetMap and OSRM attribution on the map. Review the
+[tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
+and choose an appropriate provider before production use. When calculating a
+route, waypoint coordinates are sent to the API and its OSRM provider.

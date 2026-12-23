@@ -5,8 +5,8 @@ Status: proposed design, not an implementation. Last updated: 2026-12-22.
 The initial map frontend and driving-route API are now implemented. The
 diagrams describe the broader target architecture: intersection context,
 situation generation, rallybook exports, and the future hub are not yet
-implemented. See the [README](../README.md) for the current route API contract
-and development setup.
+implemented. See the [API documentation](api.md) for the current route
+contract and setup, and the [frontend documentation](frontend.md) for the map.
 
 ## Purpose and scope
 

@@ -28,6 +28,9 @@ As the project develops, maintain or create:
   implemented, links to deeper documentation, and attribution requirements.
 - `docs/architecture.md`: C4 C1/C2/C3 diagrams, system boundaries, data flows,
   interfaces, error handling, security/privacy, and future hub boundaries.
+- `docs/frontend.md`: frontend setup, map interactions, and route display.
+- `docs/api.md`: API setup, route contract, provider integration, and
+  operational considerations.
 - `docs/documentation.md`: the current decision summary and documentation
   maintenance guidance.
 - `docs/decisions/`: one short architecture decision record per significant
