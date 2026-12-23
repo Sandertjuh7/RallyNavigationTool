@@ -2,8 +2,10 @@
 
 The Node.js and TypeScript API calculates **driving routes** through ordered
 waypoints using an OSRM-compatible server. It returns route geometry,
-distance, duration, and English text instructions for OSRM maneuvers. It does
-not generate tulip diagrams, save routes, or export PDFs. See [architecture.md](architecture.md) for the
+distance, duration, English text instructions for OSRM maneuvers, and
+preliminary tulip data for supported junctions. It does not save
+routes or export PDFs. See [tulip-generator.md](tulip-generator.md) for its
+contract and important limitations, and [architecture.md](architecture.md) for the
 broader planned design and [frontend.md](frontend.md) for the map application.
 
 ## Run locally
@@ -72,7 +74,8 @@ illustrative, not a real route):
       "location": [5.2, 52.1],
       "distanceFromStart": 0,
       "distanceToNext": 1200,
-      "warning": false
+      "warning": false,
+      "tulip": null
     },
     {
       "text": "Arrive at the destination.",
@@ -80,7 +83,8 @@ illustrative, not a real route):
       "location": [5.3, 52.2],
       "distanceFromStart": 1200,
       "distanceToNext": 0,
-      "warning": false
+      "warning": false,
+      "tulip": null
     }
   ]
 }
@@ -97,11 +101,14 @@ arrival and intermediate waypoints. `location` uses `[longitude, latitude]`;
 from OSRM step distances. Consecutive arrival and departure instructions at an
 intermediate waypoint can have the same distance. `type` is the OSRM maneuver
 type. A `warning` of `true` means the maneuver or direction was not recognized
-and requires verification; unknown turns are not silently invented.
+and requires verification; unknown turns are not silently invented. `tulip`
+is either junction-bearing data or `null` when no diagram is available; see
+the [tulip generator documentation](tulip-generator.md).
 
 Every successful response includes a non-empty `instructions` array. Each
 instruction has a string `text` and `type`, a two-number `location`, finite
-non-negative numeric distances, and a boolean `warning`. The frontend checks
+non-negative numeric distances, a boolean `warning`, and a `tulip` field.
+The frontend checks
 these fields as well as the geometry, distance, and duration before displaying
 the route.
 
@@ -170,7 +177,7 @@ coordinates. Verify the resulting route, access restrictions, and current road
 conditions before using it. OSRM chooses which maneuvers to report, so these
 instructions do not include every intersection. They are an early preview,
 not a validated rallybook. The API does not currently return snapped points,
-intersection branches, or tulip-style roundabout diagrams.
+complete intersection topology or tulip-style roundabout diagrams.
 
 ## Provider, privacy, and deployment considerations
 

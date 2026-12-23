@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import type { FormEvent, PointerEvent } from 'react';
 import { divIcon } from 'leaflet';
 import { MapContainer, Marker, Polyline, TileLayer, useMapEvents } from 'react-leaflet';
+import { isTulip, TulipDiagram } from './TulipDiagram';
+import type { Tulip } from './TulipDiagram';
 
 type Waypoint = {
   id: number;
@@ -23,6 +25,7 @@ type Instruction = {
   distanceFromStart: number;
   distanceToNext: number;
   warning: boolean;
+  tulip: Tulip | null;
 };
 
 function isRoute(value: unknown): value is Route {
@@ -44,6 +47,7 @@ function isRoute(value: unknown): value is Route {
         !('text' in item) || typeof item.text !== 'string' ||
         !('type' in item) || typeof item.type !== 'string' ||
         !('warning' in item) || typeof item.warning !== 'boolean' ||
+        !('tulip' in item) || (item.tulip !== null && !isTulip(item.tulip)) ||
         !('distanceFromStart' in item) || typeof item.distanceFromStart !== 'number' ||
         !Number.isFinite(item.distanceFromStart) || item.distanceFromStart < 0 ||
         !('distanceToNext' in item) || typeof item.distanceToNext !== 'number' ||
@@ -373,7 +377,7 @@ function App() {
           <h2 id="instructions-title">Route instructions</h2>
           <form method="dialog"><button className="dialog-close" autoFocus>Close</button></form>
         </div>
-        <p>Partial distances are measured from the previous instruction. Direction cells are empty for now. Verify the route and road conditions before use.</p>
+        <p>Partial distances are measured from the previous instruction. Tulips are an early preview; verify all directions and road conditions before use.</p>
         <div className="roadbook-scroll" role="region" aria-label="Route instructions table" tabIndex={0}>
           <table className="roadbook-table">
             <colgroup><col /></colgroup>
@@ -400,8 +404,10 @@ function App() {
                   <th scope="row">{index + 1}</th>
                   <td>{(instruction.distanceFromStart / 1000).toFixed(2)} km</td>
                   <td>{((instruction.distanceFromStart - (route.instructions[index - 1]?.distanceFromStart ?? 0)) / 1000).toFixed(2)} km</td>
-                  <td className="diagram-cell" />
-                  <td>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}</td>
+                  <td className="diagram-cell">{instruction.tulip && <TulipDiagram tulip={instruction.tulip} />}</td>
+                  <td>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}
+                    {!instruction.tulip && <span className="diagram-warning"> Diagram unavailable; verify the junction.</span>}
+                  </td>
                   <td>{(Math.max(0, route.distance - instruction.distanceFromStart) / 1000).toFixed(2)} km</td>
                 </tr>
               ))}

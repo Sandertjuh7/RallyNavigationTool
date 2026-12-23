@@ -31,6 +31,7 @@ As the project develops, maintain or create:
 - `docs/frontend.md`: frontend setup, map interactions, and route display.
 - `docs/api.md`: API setup, route contract, provider integration, and
   operational considerations.
+- `docs/tulip-generator.md`: junction data, diagram rendering, and limitations.
 - `docs/documentation.md`: the current decision summary and documentation
   maintenance guidance.
 - `docs/decisions/`: one short architecture decision record per significant

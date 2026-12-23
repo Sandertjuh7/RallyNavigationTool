@@ -1,3 +1,6 @@
+import { generateTulip } from './tulip.js';
+import type { Tulip } from './tulip.js';
+
 export type Instruction = {
   text: string;
   type: string;
@@ -5,6 +8,7 @@ export type Instruction = {
   distanceFromStart: number;
   distanceToNext: number;
   warning: boolean;
+  tulip: Tulip | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -83,12 +87,14 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
         (stepIndex < leg.steps.length - 1 && type === 'arrive')) return null;
       const intermediate = type === 'depart' ? legIndex > 0 : legIndex < legs.length - 1;
       const result = instructionText(type, step.maneuver.modifier, step.maneuver.exit, step.name ?? '', intermediate);
+      const location: [number, number] = [step.maneuver.location[0], step.maneuver.location[1]];
       instructions.push({
         ...result,
         type,
-        location: [step.maneuver.location[0], step.maneuver.location[1]],
+        location,
         distanceFromStart,
         distanceToNext: step.distance,
+        tulip: result.warning ? null : generateTulip(type, step.maneuver.modifier, location, step.intersections),
       });
       distanceFromStart += step.distance;
       if (!Number.isFinite(distanceFromStart)) return null;

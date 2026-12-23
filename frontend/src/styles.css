@@ -128,6 +128,10 @@ dialog p { color: #718078; font-size: 13px; }
 .roadbook-table tbody td:nth-child(3),
 .roadbook-table tbody td:last-child { white-space: nowrap; }
 .roadbook-table .diagram-cell { width: 140px; height: 100px; background: #fff; }
+.tulip-diagram { display: block; width: 100px; height: 100px; margin: auto; }
+.tulip-diagram line { stroke: #202a23; stroke-width: 2.5; stroke-linecap: round; }
+.tulip-diagram circle, .tulip-diagram polygon { fill: #202a23; }
+.diagram-warning { display: block; margin-top: 6px; color: #854518; font-size: 12px; }
 .coordinate-form .error { color: #a3322b; margin: 0 0 10px; }
 .notice {
   color: #7b8880; font-size: 12px; margin: auto 0 0; padding-top: 30px;
