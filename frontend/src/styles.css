@@ -1,0 +1,129 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #23332e;
+  background: #f7f8f4;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 3px solid #e19d46; outline-offset: 2px; }
+
+.app { min-height: 100vh; display: flex; flex-direction: column; }
+.topbar {
+  min-height: 72px; display: flex; align-items: center; gap: 12px;
+  padding: 14px 28px; background: #172d2a; color: white;
+}
+.brand-mark {
+  display: grid; place-items: center; width: 38px; height: 38px;
+  background: #d3a15e; color: #172d2a; font-size: 22px; font-weight: 800;
+  border-radius: 10px;
+}
+.brand-name { font-weight: 750; font-size: 15px; }
+.brand-subtitle { color: #a7bbb0; font-size: 12px; margin-top: 2px; }
+.preview-label {
+  margin-left: auto; border: 1px solid #597069; border-radius: 999px;
+  color: #d8e2d9; padding: 5px 10px; font-size: 11px; font-weight: 650;
+}
+.workspace { display: flex; flex: 1; min-height: calc(100vh - 72px); }
+.sidebar {
+  width: 390px; flex: 0 0 390px; padding: 32px 26px; background: #fff;
+  border-right: 1px solid #e3e8e1; display: flex; flex-direction: column;
+}
+.eyebrow { color: #a2743c; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+h1 { margin: 8px 0; font-size: 27px; letter-spacing: -.04em; }
+h2 { font-size: 15px; margin: 0; }
+p { line-height: 1.5; }
+.intro > p:last-child, .waypoint-heading p, .coordinate-form > p {
+  color: #718078; font-size: 13px; margin: 6px 0 0;
+}
+.waypoint-heading {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  margin: 34px 0 14px;
+}
+.count {
+  background: #eef3ed; color: #466354; border-radius: 999px; min-width: 27px;
+  padding: 5px; font-size: 12px; text-align: center; font-weight: 700;
+}
+.empty-state {
+  min-height: 155px; border: 1px dashed #cdd9ce; border-radius: 12px;
+  background: #fafcf9; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px;
+  text-align: center; padding: 18px; font-size: 13px; color: #718078;
+}
+.empty-state strong { color: #3a5044; }
+.empty-symbol {
+  display: grid; place-items: center; width: 32px; height: 32px;
+  background: #e8f0e7; color: #50745b; border-radius: 50%; font-size: 22px;
+}
+.waypoint-list ol { margin: 0; padding: 0; list-style: none; }
+.waypoint-list li {
+  display: flex; align-items: center; gap: 10px; padding: 11px 0;
+  border-bottom: 1px solid #edf0ec;
+}
+.waypoint-list li.dragging { opacity: .5; }
+.waypoint-list li.drop-target { background: #e8f0e7; outline: 2px solid #789880; }
+.drag-handle {
+  color: #647a6d; border: 0; background: transparent;
+  cursor: grab; touch-action: none; user-select: none;
+  letter-spacing: -4px; padding: 10px 6px 10px 2px; font-size: 19px;
+}
+.drag-handle:active { cursor: grabbing; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.point-number {
+  display: grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0;
+  background: #e8f0e7; color: #365841; border-radius: 50%; font-size: 12px; font-weight: 750;
+}
+.point-details { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; }
+.point-details span { color: #718078; font-size: 12px; }
+.remove-button, .clear-button {
+  border: 0; background: transparent; padding: 6px; color: #6a786e; font-size: 12px;
+}
+.remove-button:hover, .clear-button:hover { color: #a63e32; text-decoration: underline; }
+.clear-button { align-self: flex-end; margin-top: 8px; }
+.coordinate-form { margin-top: 28px; padding-top: 22px; border-top: 1px solid #edf0ec; }
+.coordinate-inputs { display: flex; gap: 10px; margin: 14px 0 10px; }
+.coordinate-inputs label { flex: 1; min-width: 0; color: #506258; font-size: 12px; font-weight: 650; }
+.coordinate-inputs input {
+  display: block; width: 100%; margin-top: 6px; padding: 9px;
+  border: 1px solid #cfdad0; border-radius: 7px; color: #23332e;
+}
+.add-button {
+  width: 100%; padding: 10px; border: 0; border-radius: 7px;
+  background: #264c3b; color: white; font-weight: 700; font-size: 13px;
+}
+.add-button:hover { background: #173a2b; }
+.coordinate-form .error { color: #a3322b; margin: 0 0 10px; }
+.notice {
+  color: #7b8880; font-size: 12px; margin: auto 0 0; padding-top: 30px;
+}
+.map-panel { flex: 1; min-width: 0; min-height: 450px; position: relative; }
+.map { position: absolute; inset: 0; background: #e5e9dd; }
+.map-error {
+  position: absolute; z-index: 500; bottom: 35px; left: 16px; right: 16px;
+  background: #fff5ec; color: #842e20; border: 1px solid #e8b3a5;
+  border-radius: 8px; padding: 10px 12px; font-size: 13px;
+}
+.map-hint {
+  position: absolute; z-index: 400; top: 16px; left: 50%; transform: translateX(-50%);
+  background: white; box-shadow: 0 3px 14px #253c2e24; border-radius: 8px;
+  color: #40564a; padding: 10px 15px; font-size: 12px; white-space: nowrap;
+  pointer-events: none;
+}
+.waypoint-marker {
+  display: grid; place-items: center; border: 3px solid white; border-radius: 50%;
+  background: #254f3b; color: white; box-shadow: 0 2px 7px #0006;
+  font-weight: 800; font-size: 13px;
+}
+@media (max-width: 760px) {
+  .topbar { padding: 12px 16px; }
+  .workspace { flex-direction: column-reverse; }
+  .map-panel { flex: none; height: 50vh; min-height: 320px; }
+  .sidebar { width: auto; flex: none; border-right: 0; padding: 24px 20px; }
+  .map-hint { top: 16px; max-width: 75%; white-space: normal; text-align: center; }
+}
