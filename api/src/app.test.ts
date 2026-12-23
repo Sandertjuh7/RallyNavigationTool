@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
+import { after, before, test } from 'node:test';
+import { createApp } from './app.js';
+
+let api: Server;
+let upstream: Server;
+let apiUrl: string;
+let upstreamPath = '';
+let upstreamStatus = 200;
+let upstreamBody: unknown;
+const points = [{ latitude: 52.1, longitude: 5.2 }, { latitude: 52.2, longitude: 5.3 }];
+const validRoute = {
+  code: 'Ok',
+  routes: [{ geometry: { type: 'LineString', coordinates: [[5.2, 52.1], [5.3, 52.2]] }, distance: 1200, duration: 90 }],
+};
+
+async function listen(server: Server): Promise<string> {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Missing test server address');
+  return `http://127.0.0.1:${address.port}`;
+}
+
+before(async () => {
+  upstream = createServer((request, response) => {
+    upstreamPath = request.url ?? '';
+    response.writeHead(upstreamStatus, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify(upstreamBody));
+  });
+  const upstreamUrl = await listen(upstream);
+  api = createApp(`${upstreamUrl}/osrm`);
+  apiUrl = await listen(api);
+});
+
+after(async () => {
+  await Promise.all([
+    new Promise<void>((resolve, reject) => api.close((error) => error ? reject(error) : resolve())),
+    new Promise<void>((resolve, reject) => upstream.close((error) => error ? reject(error) : resolve())),
+  ]);
+});
+
+async function request(body: unknown) {
+  return fetch(`${apiUrl}/api/routes`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+}
+
+test('calculates route using ordered longitude,latitude coordinates and GeoJSON', async () => {
+  upstreamBody = validRoute;
+  const response = await request({ waypoints: points });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), validRoute.routes[0]);
+  assert.equal(upstreamPath, '/osrm/route/v1/driving/5.2,52.1;5.3,52.2?overview=full&geometries=geojson&steps=false');
+});
+
+test('rejects invalid coordinates and waypoint counts without contacting OSRM', async () => {
+  upstreamPath = '';
+  for (const waypoints of [[], [points[0]], Array(51).fill(points[0]), [points[0], { latitude: 91, longitude: 1 }], [points[0], { latitude: '52', longitude: 1 }]]) {
+    assert.equal((await request({ waypoints })).status, 400);
+  }
+  assert.equal(upstreamPath, '');
+});
+
+test('rejects invalid JSON and oversized requests', async () => {
+  assert.equal((await fetch(`${apiUrl}/api/routes`, { method: 'POST', body: '{' })).status, 400);
+  assert.equal((await fetch(`${apiUrl}/api/routes`, { method: 'POST', body: 'x'.repeat(16_385) })).status, 413);
+});
+
+test('reports no route and malformed provider results explicitly', async () => {
+  upstreamStatus = 400;
+  upstreamBody = { code: 'NoRoute' };
+  assert.equal((await request({ waypoints: points })).status, 422);
+  upstreamStatus = 200;
+  upstreamBody = { code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates: [[999, 1], [2, 3]] }, distance: 2, duration: 1 }] };
+  assert.equal((await request({ waypoints: points })).status, 502);
+  upstreamBody = { code: 'Ok', routes: [] };
+  assert.equal((await request({ waypoints: points })).status, 502);
+});
+
+test('reports provider HTTP errors without treating them as routes', async () => {
+  upstreamStatus = 503;
+  upstreamBody = { message: 'Unavailable' };
+  const response = await request({ waypoints: points });
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: 'The routing provider could not calculate the route.' });
+  upstreamStatus = 200;
+});
+
+test('rejects unsafe provider URL configuration', () => {
+  for (const url of ['file:///tmp/osrm', 'https://user:pass@example.com/', 'https://example.com/?redirect=elsewhere']) {
+    assert.throws(() => createApp(url), /OSRM_URL/);
+  }
+});
+
+test('handles unsupported HTTP methods', async () => {
+  const response = await fetch(`${apiUrl}/api/routes`);
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get('allow'), 'POST');
+});

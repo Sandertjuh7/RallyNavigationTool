@@ -2,6 +2,12 @@
 
 Status: proposed design, not an implementation. Last updated: 2026-12-22.
 
+The initial map frontend and driving-route API are now implemented. The
+diagrams describe the broader target architecture: intersection context,
+situation generation, rallybook exports, and the future hub are not yet
+implemented. See the [README](../README.md) for the current route API contract
+and development setup.
+
 ## Purpose and scope
 
 The initial web application lets a rally organizer choose points on an

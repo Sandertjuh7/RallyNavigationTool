@@ -1,13 +1,35 @@
 import { useRef, useState } from 'react';
 import type { FormEvent, PointerEvent } from 'react';
 import { divIcon } from 'leaflet';
-import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, Polyline, TileLayer, useMapEvents } from 'react-leaflet';
 
 type Waypoint = {
   id: number;
   latitude: number;
   longitude: number;
 };
+
+type Route = {
+  geometry: { type: 'LineString'; coordinates: [number, number][] };
+  distance: number;
+  duration: number;
+};
+
+function isRoute(value: unknown): value is Route {
+  if (typeof value !== 'object' || value === null || !('geometry' in value) ||
+    !('distance' in value) || !('duration' in value)) return false;
+  const { geometry, distance, duration } = value;
+  if (typeof geometry !== 'object' || geometry === null ||
+    !('type' in geometry) || geometry.type !== 'LineString' ||
+    !('coordinates' in geometry) || !Array.isArray(geometry.coordinates) ||
+    geometry.coordinates.length < 2) return false;
+  return geometry.coordinates.every((point: unknown) =>
+    Array.isArray(point) && point.length === 2 &&
+    typeof point[0] === 'number' && Number.isFinite(point[0]) && point[0] >= -180 && point[0] <= 180 &&
+    typeof point[1] === 'number' && Number.isFinite(point[1]) && point[1] >= -90 && point[1] <= 90) &&
+    typeof distance === 'number' && Number.isFinite(distance) && distance >= 0 &&
+    typeof duration === 'number' && Number.isFinite(duration) && duration >= 0;
+}
 
 function MapClicks({ onAdd }: { onAdd: (latitude: number, longitude: number) => void }) {
   useMapEvents({
@@ -41,12 +63,64 @@ function App() {
   const [announcement, setAnnouncement] = useState('');
   const listRef = useRef<HTMLOListElement>(null);
   const dragRef = useRef<{ id: number; pointerId: number } | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const [route, setRoute] = useState<Route | null>(null);
+  const [routeError, setRouteError] = useState('');
+  const [calculating, setCalculating] = useState(false);
+
+  function invalidateRoute() {
+    requestRef.current?.abort();
+    requestRef.current = null;
+    setCalculating(false);
+    setRoute(null);
+    setRouteError('');
+  }
+
+  async function calculateRoute() {
+    if (waypoints.length < 2 || waypoints.length > 50 || calculating) return;
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setCalculating(true);
+    setRoute(null);
+    setRouteError('');
+    try {
+      const response = await fetch('/api/routes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ waypoints: waypoints.map(({ latitude, longitude }) => ({ latitude, longitude })) }),
+        signal: controller.signal,
+      });
+      let data: unknown;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error('The route API returned an invalid response. Check that the API is running.');
+      }
+      if (!response.ok) {
+        const message = typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string'
+          ? data.error : 'The route could not be calculated.';
+        throw new Error(message);
+      }
+      if (!isRoute(data)) throw new Error('The route API returned invalid data.');
+      if (requestRef.current === controller) setRoute(data);
+    } catch (error) {
+      if (requestRef.current === controller) {
+        setRouteError(error instanceof Error ? error.message : 'The route could not be calculated.');
+      }
+    } finally {
+      if (requestRef.current === controller) {
+        requestRef.current = null;
+        setCalculating(false);
+      }
+    }
+  }
 
   function moveWaypoint(id: number, targetId: number) {
     const from = waypoints.findIndex((point) => point.id === id);
     const to = waypoints.findIndex((point) => point.id === targetId);
     if (from === -1 || to === -1 || from === to) return;
 
+    invalidateRoute();
     setWaypoints((current) => {
       const sourceIndex = current.findIndex((point) => point.id === id);
       const targetIndex = current.findIndex((point) => point.id === targetId);
@@ -75,6 +149,7 @@ function App() {
   }
 
   function addWaypoint(lat: number, lng: number) {
+    invalidateRoute();
     const waypoint = { id: nextId.current++, latitude: lat, longitude: lng };
     setWaypoints((current) => [...current, waypoint]);
     setError('');
@@ -172,7 +247,10 @@ function App() {
                     <button
                       className="remove-button"
                       type="button"
-                      onClick={() => setWaypoints((current) => current.filter((item) => item.id !== point.id))}
+                      onClick={() => {
+                        invalidateRoute();
+                        setWaypoints((current) => current.filter((item) => item.id !== point.id));
+                      }}
                       aria-label={`Remove waypoint ${index + 1}`}
                     >
                       Remove
@@ -185,10 +263,23 @@ function App() {
           <p className="sr-only" role="status">{announcement}</p>
 
           {waypoints.length > 0 && (
-            <button className="clear-button" type="button" onClick={() => setWaypoints([])}>
+            <button className="clear-button" type="button" onClick={() => {
+              invalidateRoute();
+              setWaypoints([]);
+            }}>
               Clear all waypoints
             </button>
           )}
+
+          <div className="route-controls">
+            <button className="add-button" type="button" onClick={calculateRoute}
+              disabled={waypoints.length < 2 || waypoints.length > 50 || calculating}>
+              {calculating ? 'Calculating route...' : 'Calculate driving route'}
+            </button>
+            <p className="route-help">Select 2 to 50 waypoints, then calculate the route.</p>
+            {routeError && <p className="error" role="alert">{routeError}</p>}
+            {route && <p role="status">{(route.distance / 1000).toFixed(1)} km &middot; {Math.round(route.duration / 60)} min</p>}
+          </div>
 
           <form className="coordinate-form" onSubmit={addCoordinates} noValidate>
             <h2>Add coordinates</h2>
@@ -210,19 +301,23 @@ function App() {
           </form>
 
           <p className="notice">
-            Waypoints are temporary. Routing, saving and PDF export are not available yet.
+            Waypoints and routes are temporary. Saving and PDF export are not available yet.
           </p>
         </section>
 
         <section className="map-panel" aria-label="Waypoint map">
           <MapContainer center={[52.0907, 5.1214]} zoom={8} scrollWheelZoom className="map">
             <TileLayer
-              attribution={'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}
+              attribution={'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Routing by <a href="https://project-osrm.org/">OSRM</a>'}
               url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
               maxZoom={19}
               eventHandlers={{ tileerror: () => setTileError(true) }}
             />
             <MapClicks onAdd={addWaypoint} />
+            {route && (
+              <Polyline positions={route.geometry.coordinates.map(([lng, lat]) => [lat, lng])}
+                pathOptions={{ color: '#b04e29', weight: 5, opacity: 0.85 }} interactive={false} />
+            )}
             {waypoints.map((point, index) => (
               <Marker
                 key={`${point.id}-${index}`}

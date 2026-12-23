@@ -98,6 +98,11 @@ p { line-height: 1.5; }
   background: #264c3b; color: white; font-weight: 700; font-size: 13px;
 }
 .add-button:hover { background: #173a2b; }
+.add-button:disabled { background: #9dac9f; cursor: not-allowed; }
+.route-controls { margin-top: 20px; }
+.route-controls p { font-size: 13px; margin: 8px 0 0; }
+.route-help { color: #718078; }
+.route-controls .error { color: #a3322b; }
 .coordinate-form .error { color: #a3322b; margin: 0 0 10px; }
 .notice {
   color: #7b8880; font-size: 12px; margin: auto 0 0; padding-top: 30px;
