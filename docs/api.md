@@ -99,6 +99,12 @@ intermediate waypoint can have the same distance. `type` is the OSRM maneuver
 type. A `warning` of `true` means the maneuver or direction was not recognized
 and requires verification; unknown turns are not silently invented.
 
+Every successful response includes a non-empty `instructions` array. Each
+instruction has a string `text` and `type`, a two-number `location`, finite
+non-negative numeric distances, and a boolean `warning`. The frontend checks
+these fields as well as the geometry, distance, and duration before displaying
+the route.
+
 ### Errors
 
 Errors are JSON objects with an `error` message. Clients should not treat an
@@ -119,6 +125,29 @@ For example:
 ```json
 {"error":"No driving route could be found for these waypoints."}
 ```
+
+### Checking a response locally
+
+The frontend message **"The route API returned invalid data."** means that a
+successful response did not match the shape the frontend expects. It does not
+by itself identify the cause. One possibility is an older API process still
+returning a route without `instructions`.
+
+To check your setup:
+
+1. Make sure both frontend and API are running from the intended version of
+   the code. If the API code changed, stop its running process, then run
+   `npm run build` and `npm start` in `api`. The API runs compiled files from
+   `dist`, so restarting without rebuilding can still run old code.
+2. Send the example `curl` request above to the API. On a successful response,
+   check for `geometry`, `distance`, `duration`, and the non-empty
+   `instructions` array shown in the example. If the API returns an error
+   instead, use its HTTP status and `error` message in the table above.
+3. If the direct API response has the expected shape but the frontend still
+   reports invalid data, inspect the browser's Network tab for the
+   `POST /api/routes` response. Confirm it came from the intended API and
+   compare its fields with the example. The development proxy target is
+   configured in `frontend/vite.config.ts`.
 
 ## How it works
 
