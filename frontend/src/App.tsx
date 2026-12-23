@@ -13,12 +13,22 @@ type Route = {
   geometry: { type: 'LineString'; coordinates: [number, number][] };
   distance: number;
   duration: number;
+  instructions: Instruction[];
+};
+
+type Instruction = {
+  text: string;
+  type: string;
+  location: [number, number];
+  distanceFromStart: number;
+  distanceToNext: number;
+  warning: boolean;
 };
 
 function isRoute(value: unknown): value is Route {
   if (typeof value !== 'object' || value === null || !('geometry' in value) ||
-    !('distance' in value) || !('duration' in value)) return false;
-  const { geometry, distance, duration } = value;
+    !('distance' in value) || !('duration' in value) || !('instructions' in value)) return false;
+  const { geometry, distance, duration, instructions } = value;
   if (typeof geometry !== 'object' || geometry === null ||
     !('type' in geometry) || geometry.type !== 'LineString' ||
     !('coordinates' in geometry) || !Array.isArray(geometry.coordinates) ||
@@ -28,7 +38,22 @@ function isRoute(value: unknown): value is Route {
     typeof point[0] === 'number' && Number.isFinite(point[0]) && point[0] >= -180 && point[0] <= 180 &&
     typeof point[1] === 'number' && Number.isFinite(point[1]) && point[1] >= -90 && point[1] <= 90) &&
     typeof distance === 'number' && Number.isFinite(distance) && distance >= 0 &&
-    typeof duration === 'number' && Number.isFinite(duration) && duration >= 0;
+    typeof duration === 'number' && Number.isFinite(duration) && duration >= 0 &&
+    Array.isArray(instructions) && instructions.length > 0 && instructions.every((item: unknown) => {
+      if (typeof item !== 'object' || item === null ||
+        !('text' in item) || typeof item.text !== 'string' ||
+        !('type' in item) || typeof item.type !== 'string' ||
+        !('warning' in item) || typeof item.warning !== 'boolean' ||
+        !('distanceFromStart' in item) || typeof item.distanceFromStart !== 'number' ||
+        !Number.isFinite(item.distanceFromStart) || item.distanceFromStart < 0 ||
+        !('distanceToNext' in item) || typeof item.distanceToNext !== 'number' ||
+        !Number.isFinite(item.distanceToNext) || item.distanceToNext < 0 ||
+        !('location' in item) || !Array.isArray(item.location) || item.location.length !== 2) return false;
+      return typeof item.location[0] === 'number' && Number.isFinite(item.location[0]) &&
+        item.location[0] >= -180 && item.location[0] <= 180 &&
+        typeof item.location[1] === 'number' && Number.isFinite(item.location[1]) &&
+        item.location[1] >= -90 && item.location[1] <= 90;
+    });
 }
 
 function MapClicks({ onAdd }: { onAdd: (latitude: number, longitude: number) => void }) {
@@ -64,11 +89,13 @@ function App() {
   const listRef = useRef<HTMLOListElement>(null);
   const dragRef = useRef<{ id: number; pointerId: number } | null>(null);
   const requestRef = useRef<AbortController | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [route, setRoute] = useState<Route | null>(null);
   const [routeError, setRouteError] = useState('');
   const [calculating, setCalculating] = useState(false);
 
   function invalidateRoute() {
+    dialogRef.current?.close();
     requestRef.current?.abort();
     requestRef.current = null;
     setCalculating(false);
@@ -279,6 +306,11 @@ function App() {
             <p className="route-help">Select 2 to 50 waypoints, then calculate the route.</p>
             {routeError && <p className="error" role="alert">{routeError}</p>}
             {route && <p role="status">{(route.distance / 1000).toFixed(1)} km &middot; {Math.round(route.duration / 60)} min</p>}
+            {route && (
+              <button className="instructions-button" type="button" onClick={() => dialogRef.current?.showModal()}>
+                Show route instructions
+              </button>
+            )}
           </div>
 
           <form className="coordinate-form" onSubmit={addCoordinates} noValidate>
@@ -336,6 +368,21 @@ function App() {
           <div className="map-hint">Click anywhere on the map to add a waypoint</div>
         </section>
       </main>
+      <dialog ref={dialogRef} aria-labelledby="instructions-title">
+        <div className="dialog-heading">
+          <h2 id="instructions-title">Route instructions</h2>
+          <form method="dialog"><button className="dialog-close" autoFocus>Close</button></form>
+        </div>
+        <p>Distances are measured along the route from the start. Verify the route and road conditions before use.</p>
+        <ol className="instructions-list">
+          {route?.instructions.map((instruction, index) => (
+            <li key={index}>
+              <span className="instruction-distance">{(instruction.distanceFromStart / 1000).toFixed(2)} km</span>
+              <span>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}</span>
+            </li>
+          ))}
+        </ol>
+      </dialog>
     </div>
   );
 }

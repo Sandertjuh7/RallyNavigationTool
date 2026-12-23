@@ -2,7 +2,7 @@
 
 A web application for planning a road-following rally route. The current
 frontend lets you select waypoints and display a driving route calculated by
-the Node.js API using OSRM.
+the Node.js API using OSRM, with a preview of text maneuver instructions.
 
 Local route files, PDF export, rallybook situations, and the route-sharing
 hub are planned but not yet implemented.

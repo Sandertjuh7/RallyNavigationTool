@@ -1,9 +1,9 @@
 # Route calculator API
 
 The Node.js and TypeScript API calculates **driving routes** through ordered
-waypoints using an OSRM-compatible server. It currently returns route geometry,
-distance, and duration; it does not generate intersection situations, save
-routes, or export PDFs. See [architecture.md](architecture.md) for the
+waypoints using an OSRM-compatible server. It returns route geometry,
+distance, duration, and English text instructions for OSRM maneuvers. It does
+not generate tulip diagrams, save routes, or export PDFs. See [architecture.md](architecture.md) for the
 broader planned design and [frontend.md](frontend.md) for the map application.
 
 ## Run locally
@@ -64,7 +64,25 @@ illustrative, not a real route):
     "coordinates": [[5.2, 52.1], [5.3, 52.2]]
   },
   "distance": 1200,
-  "duration": 90
+  "duration": 90,
+  "instructions": [
+    {
+      "text": "Start the route.",
+      "type": "depart",
+      "location": [5.2, 52.1],
+      "distanceFromStart": 0,
+      "distanceToNext": 1200,
+      "warning": false
+    },
+    {
+      "text": "Arrive at the destination.",
+      "type": "arrive",
+      "location": [5.3, 52.2],
+      "distanceFromStart": 1200,
+      "distanceToNext": 0,
+      "warning": false
+    }
+  ]
 }
 ```
 
@@ -72,6 +90,14 @@ The geometry is a GeoJSON LineString: each coordinate is
 `[longitude, latitude]`, unlike the named fields in the request. Distance is
 in metres and duration is the OSRM estimate in seconds. Neither is a
 guarantee of actual travel conditions.
+
+Instructions are ordered OSRM steps across all route legs, including departure,
+arrival and intermediate waypoints. `location` uses `[longitude, latitude]`;
+`distanceFromStart` and `distanceToNext` are metres along the route, derived
+from OSRM step distances. Consecutive arrival and departure instructions at an
+intermediate waypoint can have the same distance. `type` is the OSRM maneuver
+type. A `warning` of `true` means the maneuver or direction was not recognized
+and requires verification; unknown turns are not silently invented.
 
 ### Errors
 
@@ -101,17 +127,21 @@ For example:
 2. The API validates the incoming JSON before contacting OSRM. It converts
    each point to OSRM's `longitude,latitude` order, preserving waypoint order.
 3. It requests `route/v1/driving` with `overview=full`,
-   `geometries=geojson`, and `steps=false`. A ten-second timeout is applied
+   `geometries=geojson`, and `steps=true`. A ten-second timeout is applied
    to the provider request.
 4. It checks the provider response and returns the first route's validated
-   geometry, distance, and duration. Invalid or failed responses are reported
-   explicitly rather than producing a route.
+   geometry, distance, and duration. `src/instructions.ts` validates each leg
+   and generates text from its OSRM maneuvers, including roundabout exits when
+   supplied. Invalid or failed responses are reported explicitly rather than
+   producing a route.
 
 OSRM snaps waypoints to its road network. Its driving profile and available
 map data determine the route, which may not exactly pass through the selected
 coordinates. Verify the resulting route, access restrictions, and current road
-conditions before using it. The API does not currently return snapped points,
-turn instructions, intersection branches, or roundabout situations.
+conditions before using it. OSRM chooses which maneuvers to report, so these
+instructions do not include every intersection. They are an early preview,
+not a validated rallybook. The API does not currently return snapped points,
+intersection branches, or tulip-style roundabout diagrams.
 
 ## Provider, privacy, and deployment considerations
 

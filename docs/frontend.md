@@ -2,8 +2,8 @@
 
 The React and TypeScript frontend displays an OpenStreetMap-based map and
 lets users select, reorder, and remove waypoints. It requests a driving route
-from the [route calculator API](api.md) and displays the route, distance, and
-estimated duration.
+from the [route calculator API](api.md) and displays the route, distance,
+estimated duration, and text instructions.
 
 ## Run locally
 
@@ -32,8 +32,11 @@ The development proxy is not a production server configuration.
 - With 2 to 50 waypoints, select **Calculate driving route**. The map shows
   the route with its distance and estimated duration. Changing the waypoint
   list clears the displayed route; calculate again to see the new route.
+- After calculating, select **Show route instructions** to open a popup with
+  the maneuver instructions and cumulative distances. Close it with the
+  **Close** button or Escape. Unrecognized maneuvers are marked for verification.
 - Waypoints and routes are held in memory only and are lost on reload.
-  Saving, PDF export, and rallybook situations are not implemented yet.
+  Saving, PDF export, and tulip-style diagrams are not implemented yet.
 
 OSRM may snap selected points to nearby roads; check the resulting route and
 road conditions before use. The map reports tile loading errors, while route
@@ -48,7 +51,8 @@ requests a route, the frontend sends the waypoint coordinates to
 `[longitude, latitude]` coordinates to Leaflet's `[latitude, longitude]`
 order. Changes to the waypoints clear the route and cancel an in-flight
 request so an outdated result is not shown. See [api.md](api.md) for the
-endpoint contract and units.
+endpoint contract and units. The instructions popup uses the instructions
+returned with the route; opening it does not make another API request.
 
 The preview loads tiles from OpenStreetMap's public tile service and shows
 OpenStreetMap and OSRM attribution on the map. Review the

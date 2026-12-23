@@ -1,8 +1,10 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { generateInstructions } from './instructions.js';
+import type { Instruction } from './instructions.js';
 
 type Waypoint = { latitude: number; longitude: number };
-type Route = { geometry: { type: 'LineString'; coordinates: number[][] }; distance: number; duration: number };
+type Route = { geometry: { type: 'LineString'; coordinates: number[][] }; distance: number; duration: number; instructions: Instruction[] };
 
 class RequestError extends Error {
   constructor(public status: number, message: string) {
@@ -29,7 +31,7 @@ function parseWaypoints(value: unknown): Waypoint[] {
   });
 }
 
-function parseRoute(value: unknown): Route {
+function parseRoute(value: unknown, waypointCount: number): Route {
   if (!isRecord(value) || value.code !== 'Ok' || !Array.isArray(value.routes) || !isRecord(value.routes[0])) {
     throw new RequestError(502, 'The routing provider returned an invalid response.');
   }
@@ -44,7 +46,9 @@ function parseRoute(value: unknown): Route {
     typeof route.duration !== 'number' || !Number.isFinite(route.duration) || route.duration < 0) {
     throw new RequestError(502, 'The routing provider returned invalid route data.');
   }
-  return { geometry: { type: 'LineString', coordinates: route.geometry.coordinates }, distance: route.distance, duration: route.duration };
+  const instructions = generateInstructions(route.legs, waypointCount);
+  if (!instructions) throw new RequestError(502, 'The routing provider returned invalid instruction data.');
+  return { geometry: { type: 'LineString', coordinates: route.geometry.coordinates }, distance: route.distance, duration: route.duration, instructions };
 }
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
@@ -90,7 +94,7 @@ export function createApp(osrmBaseUrl: string) {
       const waypoints = parseWaypoints(await readJson(request));
       const coordinates = waypoints.map(({ longitude, latitude }) => `${longitude},${latitude}`).join(';');
       const url = new URL(`route/v1/driving/${coordinates}`, baseUrl);
-      url.search = new URLSearchParams({ overview: 'full', geometries: 'geojson', steps: 'false' }).toString();
+      url.search = new URLSearchParams({ overview: 'full', geometries: 'geojson', steps: 'true' }).toString();
 
       let upstream: Response;
       try {
@@ -112,7 +116,7 @@ export function createApp(osrmBaseUrl: string) {
         throw new RequestError(422, 'No driving route could be found for these waypoints.');
       }
       if (!upstream.ok) throw new RequestError(502, 'The routing provider could not calculate the route.');
-      send(response, 200, parseRoute(data));
+      send(response, 200, parseRoute(data, waypoints.length));
     } catch (error) {
       if (error instanceof RequestError) {
         send(response, error.status, { error: error.message });

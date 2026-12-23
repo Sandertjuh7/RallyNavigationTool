@@ -14,7 +14,15 @@ let upstreamBody: unknown;
 const points = [{ latitude: 52.1, longitude: 5.2 }, { latitude: 52.2, longitude: 5.3 }];
 const validRoute = {
   code: 'Ok',
-  routes: [{ geometry: { type: 'LineString', coordinates: [[5.2, 52.1], [5.3, 52.2]] }, distance: 1200, duration: 90 }],
+  routes: [{
+    geometry: { type: 'LineString', coordinates: [[5.2, 52.1], [5.3, 52.2]] },
+    distance: 1200, duration: 90,
+    legs: [{ steps: [
+      { distance: 200, name: 'Main Street', maneuver: { type: 'depart', location: [5.2, 52.1] } },
+      { distance: 1000, name: 'Park Road', maneuver: { type: 'turn', modifier: 'left', location: [5.25, 52.15] } },
+      { distance: 0, name: 'Park Road', maneuver: { type: 'arrive', location: [5.3, 52.2] } },
+    ] }],
+  }],
 };
 
 async function listen(server: Server): Promise<string> {
@@ -53,8 +61,15 @@ test('calculates route using ordered longitude,latitude coordinates and GeoJSON'
   upstreamBody = validRoute;
   const response = await request({ waypoints: points });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), validRoute.routes[0]);
-  assert.equal(upstreamPath, '/osrm/route/v1/driving/5.2,52.1;5.3,52.2?overview=full&geometries=geojson&steps=false');
+  assert.deepEqual(await response.json(), {
+    geometry: validRoute.routes[0].geometry, distance: 1200, duration: 90,
+    instructions: [
+      { type: 'depart', text: 'Start the route.', location: [5.2, 52.1], distanceFromStart: 0, distanceToNext: 200, warning: false },
+      { type: 'turn', text: 'Turn left onto Park Road.', location: [5.25, 52.15], distanceFromStart: 200, distanceToNext: 1000, warning: false },
+      { type: 'arrive', text: 'Arrive at the destination.', location: [5.3, 52.2], distanceFromStart: 1200, distanceToNext: 0, warning: false },
+    ],
+  });
+  assert.equal(upstreamPath, '/osrm/route/v1/driving/5.2,52.1;5.3,52.2?overview=full&geometries=geojson&steps=true');
 });
 
 test('rejects invalid coordinates and waypoint counts without contacting OSRM', async () => {
@@ -78,6 +93,8 @@ test('reports no route and malformed provider results explicitly', async () => {
   upstreamBody = { code: 'Ok', routes: [{ geometry: { type: 'LineString', coordinates: [[999, 1], [2, 3]] }, distance: 2, duration: 1 }] };
   assert.equal((await request({ waypoints: points })).status, 502);
   upstreamBody = { code: 'Ok', routes: [] };
+  assert.equal((await request({ waypoints: points })).status, 502);
+  upstreamBody = { code: 'Ok', routes: [{ ...validRoute.routes[0], legs: [] }] };
   assert.equal((await request({ waypoints: points })).status, 502);
 });
 
