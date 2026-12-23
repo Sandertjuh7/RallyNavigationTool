@@ -63,6 +63,23 @@ p { line-height: 1.5; }
   display: flex; align-items: center; gap: 10px; padding: 11px 0;
   border-bottom: 1px solid #edf0ec;
 }
+.waypoint-list li.dragging { opacity: .5; }
+.waypoint-list li.drop-target { background: #e8f0e7; outline: 2px solid #789880; }
+.drag-handle {
+  color: #647a6d; cursor: grab; touch-action: none; user-select: none;
+  letter-spacing: -4px; padding: 10px 6px 10px 2px; font-size: 19px;
+}
+.drag-handle:active { cursor: grabbing; }
+.move-buttons { display: flex; gap: 2px; }
+.move-buttons button {
+  border: 1px solid #cfdad0; border-radius: 5px; background: white;
+  color: #365841; min-width: 28px; min-height: 32px;
+}
+.move-buttons button[aria-disabled="true"] { color: #aab8ad; cursor: default; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 .point-number {
   display: grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0;
   background: #e8f0e7; color: #365841; border-radius: 50%; font-size: 12px; font-weight: 750;
