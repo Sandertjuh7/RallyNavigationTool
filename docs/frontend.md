@@ -33,7 +33,8 @@ The development proxy is not a production server configuration.
   the route with its distance and estimated duration. Changing the waypoint
   list clears the displayed route; calculate again to see the new route.
 - After calculating, select **Show route instructions** to open a popup with
-  the maneuver instructions and cumulative distances. Close it with the
+  numbered maneuver instructions, cumulative distances, and empty cells
+  reserved for future tulip diagrams. Close it with the
   **Close** button or Escape. Unrecognized maneuvers are marked for verification.
 - Waypoints and routes are held in memory only and are lost on reload.
   Saving, PDF export, and tulip-style diagrams are not implemented yet.

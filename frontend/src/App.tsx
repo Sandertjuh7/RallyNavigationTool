@@ -373,15 +373,29 @@ function App() {
           <h2 id="instructions-title">Route instructions</h2>
           <form method="dialog"><button className="dialog-close" autoFocus>Close</button></form>
         </div>
-        <p>Distances are measured along the route from the start. Verify the route and road conditions before use.</p>
-        <ol className="instructions-list">
-          {route?.instructions.map((instruction, index) => (
-            <li key={index}>
-              <span className="instruction-distance">{(instruction.distanceFromStart / 1000).toFixed(2)} km</span>
-              <span>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}</span>
-            </li>
-          ))}
-        </ol>
+        <p>Distances are measured along the route from the start. Diagram cells are empty for now. Verify the route and road conditions before use.</p>
+        <div className="roadbook-scroll" role="region" aria-label="Route instructions table" tabIndex={0}>
+          <table className="roadbook-table">
+            <thead>
+              <tr>
+                <th scope="col">No.</th>
+                <th scope="col">Distance</th>
+                <th scope="col">Tulip diagram</th>
+                <th scope="col">Instruction</th>
+              </tr>
+            </thead>
+            <tbody>
+              {route?.instructions.map((instruction, index) => (
+                <tr key={index}>
+                  <th scope="row">{index + 1}</th>
+                  <td>{(instruction.distanceFromStart / 1000).toFixed(2)} km</td>
+                  <td className="diagram-cell" />
+                  <td>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </dialog>
     </div>
   );

@@ -108,16 +108,23 @@ p { line-height: 1.5; }
   border-radius: 7px; background: white; color: #264c3b; font-weight: 700;
 }
 dialog {
-  width: min(560px, calc(100% - 32px)); max-height: 80vh; border: 0;
+  width: min(760px, calc(100% - 32px)); max-height: 80vh; border: 0;
   border-radius: 12px; padding: 24px; color: #23332e; box-shadow: 0 8px 35px #0004;
 }
 dialog::backdrop { background: #10251eb3; }
 dialog p { color: #718078; font-size: 13px; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dialog-close { border: 1px solid #cfdad0; border-radius: 7px; padding: 7px 12px; background: white; }
-.instructions-list { padding-left: 24px; }
-.instructions-list li { padding: 10px 0; border-bottom: 1px solid #edf0ec; }
-.instruction-distance { display: block; color: #718078; font-size: 12px; margin-bottom: 3px; }
+.roadbook-scroll { overflow-x: auto; }
+.roadbook-scroll:focus-visible { outline: 3px solid #e19d46; outline-offset: 2px; }
+.roadbook-table { width: 100%; min-width: 550px; border-collapse: collapse; font-size: 13px; }
+.roadbook-table th, .roadbook-table td {
+  border: 1px solid #cfdad0; padding: 10px; text-align: left; vertical-align: middle;
+}
+.roadbook-table thead th { background: #eef3ed; color: #365841; }
+.roadbook-table tbody th { width: 48px; color: #506258; }
+.roadbook-table tbody td:nth-child(2) { white-space: nowrap; width: 90px; }
+.roadbook-table .diagram-cell { width: 140px; height: 100px; background: #fff; }
 .coordinate-form .error { color: #a3322b; margin: 0 0 10px; }
 .notice {
   color: #7b8880; font-size: 12px; margin: auto 0 0; padding-top: 30px;
