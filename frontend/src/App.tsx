@@ -65,7 +65,7 @@ function App() {
     return Number(row.dataset.waypointId);
   }
 
-  function endDrag(event: PointerEvent<HTMLSpanElement>, cancelled = false) {
+  function endDrag(event: PointerEvent<HTMLButtonElement>, cancelled = false) {
     if (dragRef.current?.pointerId !== event.pointerId) return;
     const target = cancelled ? null : targetAt(event.clientX, event.clientY);
     if (target !== null) moveWaypoint(dragRef.current.id, target);
@@ -120,7 +120,7 @@ function App() {
           <div className="waypoint-heading">
             <div>
               <h2>Waypoints</h2>
-              <p>Drag the handle or use the arrows to change the order.</p>
+              <p>Drag the handle or focus it and use the arrow keys to change the order.</p>
             </div>
             <span className="count" aria-label={`${waypoints.length} waypoints`}>{waypoints.length}</span>
           </div>
@@ -137,9 +137,18 @@ function App() {
                 {waypoints.map((point, index) => (
                   <li key={point.id} data-waypoint-id={point.id}
                     className={`${draggedId === point.id ? 'dragging' : ''} ${dropTargetId === point.id && draggedId !== point.id ? 'drop-target' : ''}`}>
-                    <span
+                    <button
+                      type="button"
                       className="drag-handle"
-                      aria-hidden="true"
+                      aria-label={`Reorder waypoint ${index + 1}; use up and down arrow keys`}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                        event.preventDefault();
+                        const targetIndex = index + (event.key === 'ArrowUp' ? -1 : 1);
+                        if (targetIndex >= 0 && targetIndex < waypoints.length) {
+                          moveWaypoint(point.id, waypoints[targetIndex].id);
+                        }
+                      }}
                       onPointerDown={(event) => {
                         if (!event.isPrimary || event.button !== 0 || dragRef.current) return;
                         event.currentTarget.setPointerCapture(event.pointerId);
@@ -154,25 +163,11 @@ function App() {
                       onPointerUp={(event) => endDrag(event)}
                       onPointerCancel={(event) => endDrag(event, true)}
                       onLostPointerCapture={(event) => endDrag(event, true)}
-                    >&#8942;&#8942;</span>
+                    >&#8942;&#8942;</button>
                     <span className="point-number" aria-hidden="true">{index + 1}</span>
                     <div className="point-details">
                       <strong>Waypoint {index + 1}</strong>
                       <span>{point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}</span>
-                    </div>
-                    <div className="move-buttons">
-                      <button type="button" aria-label={`Move waypoint ${index + 1} up`}
-                        aria-disabled={index === 0}
-                        onClick={() => { if (index > 0) moveWaypoint(point.id, waypoints[index - 1].id); }}>
-                        &#8593;
-                      </button>
-                      <button type="button" aria-label={`Move waypoint ${index + 1} down`}
-                        aria-disabled={index === waypoints.length - 1}
-                        onClick={() => {
-                          if (index < waypoints.length - 1) moveWaypoint(point.id, waypoints[index + 1].id);
-                        }}>
-                        &#8595;
-                      </button>
                     </div>
                     <button
                       className="remove-button"

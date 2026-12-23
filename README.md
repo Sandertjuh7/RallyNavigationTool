@@ -10,8 +10,9 @@ sharing are future capabilities.
 ## Frontend preview
 
 The initial frontend lets you add and remove waypoints on a map or by entering
-coordinates. Reorder them by dragging the handles or using the arrow buttons;
-map marker numbers reflect their order. Waypoints are kept in memory only.
+coordinates. Reorder them by dragging the handles or focusing one and using
+the up and down arrow keys. Map marker numbers reflect their order. Waypoints
+are kept in memory only.
 Road routing, the API, saving and PDF export are not implemented yet.
 
 With Node.js 20.19 or later on the 20.x line, or Node.js 22.12 or later,
