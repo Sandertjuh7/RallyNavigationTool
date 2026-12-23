@@ -373,15 +373,25 @@ function App() {
           <h2 id="instructions-title">Route instructions</h2>
           <form method="dialog"><button className="dialog-close" autoFocus>Close</button></form>
         </div>
-        <p>Distances are measured along the route from the start. Diagram cells are empty for now. Verify the route and road conditions before use.</p>
+        <p>Partial distances are measured from the previous instruction. Direction cells are empty for now. Verify the route and road conditions before use.</p>
         <div className="roadbook-scroll" role="region" aria-label="Route instructions table" tabIndex={0}>
           <table className="roadbook-table">
+            <colgroup><col /></colgroup>
+            <colgroup span={2} />
+            <colgroup><col /></colgroup>
+            <colgroup><col /></colgroup>
+            <colgroup><col /></colgroup>
             <thead>
               <tr>
-                <th scope="col">No.</th>
-                <th scope="col">Distance</th>
-                <th scope="col">Tulip diagram</th>
-                <th scope="col">Instruction</th>
+                <th scope="col" rowSpan={2}>No.</th>
+                <th scope="colgroup" colSpan={2}>Distance</th>
+                <th scope="col" rowSpan={2}>Direction</th>
+                <th scope="col" rowSpan={2}>Information</th>
+                <th scope="col" rowSpan={2}>Distance to go</th>
+              </tr>
+              <tr>
+                <th scope="col">Total</th>
+                <th scope="col">Partial</th>
               </tr>
             </thead>
             <tbody>
@@ -389,8 +399,10 @@ function App() {
                 <tr key={index}>
                   <th scope="row">{index + 1}</th>
                   <td>{(instruction.distanceFromStart / 1000).toFixed(2)} km</td>
+                  <td>{((instruction.distanceFromStart - (route.instructions[index - 1]?.distanceFromStart ?? 0)) / 1000).toFixed(2)} km</td>
                   <td className="diagram-cell" />
                   <td>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}</td>
+                  <td>{(Math.max(0, route.distance - instruction.distanceFromStart) / 1000).toFixed(2)} km</td>
                 </tr>
               ))}
             </tbody>

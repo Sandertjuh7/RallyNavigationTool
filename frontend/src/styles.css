@@ -117,13 +117,16 @@ dialog p { color: #718078; font-size: 13px; }
 .dialog-close { border: 1px solid #cfdad0; border-radius: 7px; padding: 7px 12px; background: white; }
 .roadbook-scroll { overflow-x: auto; }
 .roadbook-scroll:focus-visible { outline: 3px solid #e19d46; outline-offset: 2px; }
-.roadbook-table { width: 100%; min-width: 550px; border-collapse: collapse; font-size: 13px; }
+.roadbook-table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 13px; }
 .roadbook-table th, .roadbook-table td {
   border: 1px solid #cfdad0; padding: 10px; text-align: left; vertical-align: middle;
 }
 .roadbook-table thead th { background: #eef3ed; color: #365841; }
+.roadbook-table thead th[colspan] { text-align: center; }
 .roadbook-table tbody th { width: 48px; color: #506258; }
-.roadbook-table tbody td:nth-child(2) { white-space: nowrap; width: 90px; }
+.roadbook-table tbody td:nth-child(2),
+.roadbook-table tbody td:nth-child(3),
+.roadbook-table tbody td:last-child { white-space: nowrap; }
 .roadbook-table .diagram-cell { width: 140px; height: 100px; background: #fff; }
 .coordinate-form .error { color: #a3322b; margin: 0 0 10px; }
 .notice {
