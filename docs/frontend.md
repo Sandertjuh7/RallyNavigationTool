@@ -27,6 +27,8 @@ The development proxy is not a production server configuration.
 ## Using the map
 
 - Click the map or enter decimal-degree coordinates to add waypoints.
+- The first point is Start, the last is Finish, and intermediate points are
+  numbered checkpoints. A single point is labelled Start.
 - Drag a waypoint's dotted handle to reorder it, or focus the handle and use
   the up and down arrow keys. Remove individual points or clear them all.
 - With 2 to 50 waypoints, select **Calculate driving route**. The map shows

@@ -1,8 +1,31 @@
-export type Tulip = {
+export type JunctionTulip = {
   bearings: number[];
   incoming: number;
   outgoing: number;
 };
+
+export type MarkerTulip = {
+  kind: 'marker';
+  marker: 'start' | 'checkpoint' | 'finish';
+  turnAngle: number;
+};
+
+export type Tulip = JunctionTulip | MarkerTulip;
+
+function isBearing(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 360;
+}
+
+export function markerTulip(marker: 'start' | 'finish', bearing: unknown): MarkerTulip | null {
+  return isBearing(bearing) ? { kind: 'marker', marker, turnAngle: 0 } : null;
+}
+
+export function checkpointTulip(before: unknown, after: unknown, sameLocation: boolean): MarkerTulip | null {
+  if (!sameLocation || !isBearing(before) || !isBearing(after)) return null;
+  const turnAngle = ((after - before + 540) % 360) - 180;
+  if (Math.abs(turnAngle) > 45) return null;
+  return { kind: 'marker', marker: 'checkpoint', turnAngle };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

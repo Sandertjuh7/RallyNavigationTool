@@ -1,4 +1,4 @@
-import { generateTulip } from './tulip.js';
+import { checkpointTulip, generateTulip, markerTulip } from './tulip.js';
 import type { Tulip } from './tulip.js';
 
 export type Instruction = {
@@ -64,6 +64,7 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
   if (!Array.isArray(legs) || legs.length !== waypointCount - 1) return null;
   const instructions: Instruction[] = [];
   let distanceFromStart = 0;
+  let checkpointArrival: { location: [number, number]; bearing: unknown; distance: number } | null = null;
   for (const [legIndex, leg] of legs.entries()) {
     if (!isRecord(leg) || !Array.isArray(leg.steps) || leg.steps.length < 2) return null;
     for (const [stepIndex, step] of leg.steps.entries()) {
@@ -88,14 +89,25 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
       const intermediate = type === 'depart' ? legIndex > 0 : legIndex < legs.length - 1;
       const result = instructionText(type, step.maneuver.modifier, step.maneuver.exit, step.name ?? '', intermediate);
       const location: [number, number] = [step.maneuver.location[0], step.maneuver.location[1]];
-      instructions.push({
-        ...result,
-        type,
-        location,
-        distanceFromStart,
-        distanceToNext: step.distance,
-        tulip: result.warning ? null : generateTulip(type, step.maneuver.modifier, location, step.intersections),
-      });
+      if (type === 'arrive' && intermediate) {
+        checkpointArrival = { location, bearing: step.maneuver.bearing_before, distance: step.distance };
+      } else if (type === 'depart' && intermediate) {
+        if (!checkpointArrival) return null;
+        const sameLocation = checkpointArrival.location[0] === location[0] && checkpointArrival.location[1] === location[1] &&
+          checkpointArrival.distance === 0;
+        const tulip = checkpointTulip(checkpointArrival.bearing, step.maneuver.bearing_after, sameLocation);
+        instructions.push({
+          text: tulip ? `Continue through checkpoint ${legIndex}.` : `Checkpoint ${legIndex}: verify the route direction.`,
+          type: 'checkpoint', location, distanceFromStart, distanceToNext: step.distance,
+          warning: tulip === null, tulip,
+        });
+        checkpointArrival = null;
+      } else {
+        const tulip = type === 'depart' ? markerTulip('start', step.maneuver.bearing_after) :
+          type === 'arrive' ? markerTulip('finish', step.maneuver.bearing_before) :
+          result.warning ? null : generateTulip(type, step.maneuver.modifier, location, step.intersections);
+        instructions.push({ ...result, type, location, distanceFromStart, distanceToNext: step.distance, tulip });
+      }
       distanceFromStart += step.distance;
       if (!Number.isFinite(distanceFromStart)) return null;
     }

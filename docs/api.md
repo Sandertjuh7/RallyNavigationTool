@@ -95,12 +95,12 @@ The geometry is a GeoJSON LineString: each coordinate is
 in metres and duration is the OSRM estimate in seconds. Neither is a
 guarantee of actual travel conditions.
 
-Instructions are ordered OSRM steps across all route legs, including departure,
-arrival and intermediate waypoints. `location` uses `[longitude, latitude]`;
+Instructions are ordered OSRM steps across all route legs, including departure
+and arrival. The arrival and departure at each intermediate waypoint are
+combined into one `checkpoint` instruction. `location` uses `[longitude, latitude]`;
 `distanceFromStart` and `distanceToNext` are metres along the route, derived
-from OSRM step distances. Consecutive arrival and departure instructions at an
-intermediate waypoint can have the same distance. `type` is the OSRM maneuver
-type. A `warning` of `true` means the maneuver or direction was not recognized
+from OSRM step distances. `type` is the OSRM maneuver type or `checkpoint`.
+A `warning` of `true` means the maneuver or direction was not recognized
 and requires verification; unknown turns are not silently invented. `tulip`
 is either junction-bearing data or `null` when no diagram is available; see
 the [tulip generator documentation](tulip-generator.md).

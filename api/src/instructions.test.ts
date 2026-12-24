@@ -8,17 +8,43 @@ function step(type: string, distance: number, extra: Record<string, unknown> = {
 
 test('generates roundabout and directional instructions with cumulative distances across legs', () => {
   const result = generateInstructions([
-    { steps: [step('depart', 200), step('roundabout', 300, { exit: 2 }, 'Park Road'), step('arrive', 0)] },
-    { steps: [step('depart', 100), step('turn', 50, { modifier: 'uturn' }), step('arrive', 0)] },
+    { steps: [step('depart', 200, { bearing_after: 90 }), step('roundabout', 300, { exit: 2 }, 'Park Road'), step('arrive', 0, { bearing_before: 355 })] },
+    { steps: [step('depart', 100, { bearing_after: 5 }), step('turn', 50, { modifier: 'uturn' }), step('arrive', 0, { bearing_before: 90 })] },
   ], 3);
   assert.deepEqual(result?.map(({ text, distanceFromStart }) => [text, distanceFromStart]), [
     ['Start the route.', 0],
     ['Enter the roundabout and take exit 2 onto Park Road.', 200],
-    ['Arrive at the waypoint.', 500],
-    ['Continue from the waypoint.', 500],
+    ['Continue through checkpoint 1.', 500],
     ['Make a U-turn.', 600],
     ['Arrive at the destination.', 650],
   ]);
+  assert.deepEqual(result?.[0].tulip, { kind: 'marker', marker: 'start', turnAngle: 0 });
+  assert.deepEqual(result?.[2].tulip, { kind: 'marker', marker: 'checkpoint', turnAngle: 10 });
+  assert.equal(result?.[2].distanceToNext, 100);
+  assert.deepEqual(result?.at(-1)?.tulip, { kind: 'marker', marker: 'finish', turnAngle: 0 });
+});
+
+test('does not present a U-turn or uncertain checkpoint as continuing straight', () => {
+  for (const [arrival, departure] of [
+    [{ bearing_before: 0 }, { bearing_after: 180 }],
+    [{}, { bearing_after: 0 }],
+    [{ bearing_before: 0 }, { bearing_after: 0, location: [6, 52] }],
+  ]) {
+    const result = generateInstructions([
+      { steps: [step('depart', 100), step('arrive', 0, arrival)] },
+      { steps: [step('depart', 50, departure), step('arrive', 0)] },
+    ], 3);
+    assert.equal(result?.[1].type, 'checkpoint');
+    assert.equal(result?.[1].warning, true);
+    assert.equal(result?.[1].tulip, null);
+    assert.match(result?.[1].text ?? '', /verify/);
+  }
+});
+
+test('keeps start and finish diagrams unavailable without valid bearings', () => {
+  const result = generateInstructions([{ steps: [step('depart', 10), step('arrive', 0)] }], 2);
+  assert.equal(result?.[0].tulip, null);
+  assert.equal(result?.[1].tulip, null);
 });
 
 test('does not invent a roundabout exit or unfamiliar maneuver', () => {

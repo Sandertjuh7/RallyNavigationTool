@@ -1,10 +1,24 @@
-export type Tulip = {
+type JunctionTulip = {
   bearings: number[];
   incoming: number;
   outgoing: number;
 };
 
+type MarkerTulip = {
+  kind: 'marker';
+  marker: 'start' | 'checkpoint' | 'finish';
+  turnAngle: number;
+};
+
+export type Tulip = JunctionTulip | MarkerTulip;
+
 export function isTulip(value: unknown): value is Tulip {
+  if (typeof value === 'object' && value !== null && 'kind' in value) {
+    return value.kind === 'marker' && 'marker' in value &&
+      (value.marker === 'start' || value.marker === 'checkpoint' || value.marker === 'finish') &&
+      'turnAngle' in value && typeof value.turnAngle === 'number' && Number.isFinite(value.turnAngle) &&
+      (value.marker === 'checkpoint' ? Math.abs(value.turnAngle) <= 45 : value.turnAngle === 0);
+  }
   if (typeof value !== 'object' || value === null ||
     !('bearings' in value) || !Array.isArray(value.bearings) || value.bearings.length < 3 ||
     !value.bearings.every((bearing: unknown) =>
@@ -18,6 +32,7 @@ export function isTulip(value: unknown): value is Tulip {
 }
 
 export function TulipDiagram({ tulip }: { tulip: Tulip }) {
+  if ('kind' in tulip) return <MarkerDiagram tulip={tulip} />;
   const incomingBearing = tulip.bearings[tulip.incoming];
   const point = (bearing: number, length: number) => {
     const angle = (bearing - incomingBearing) * Math.PI / 180;
@@ -38,6 +53,29 @@ export function TulipDiagram({ tulip }: { tulip: Tulip }) {
       })}
       <circle cx={start.x} cy={start.y} r="4" />
       <polygon points={`${end.x},${end.y} ${arrowLeft.x},${arrowLeft.y} ${arrowRight.x},${arrowRight.y}`} />
+    </svg>
+  );
+}
+
+function MarkerDiagram({ tulip }: { tulip: MarkerTulip }) {
+  const angle = tulip.turnAngle * Math.PI / 180;
+  const end = { x: 50 + 35 * Math.sin(angle), y: 50 - 35 * Math.cos(angle) };
+  const direction = Math.atan2(end.y - 50, end.x - 50);
+  const left = { x: end.x - 9 * Math.cos(direction - 0.45), y: end.y - 9 * Math.sin(direction - 0.45) };
+  const right = { x: end.x - 9 * Math.cos(direction + 0.45), y: end.y - 9 * Math.sin(direction + 0.45) };
+  return (
+    <svg className="tulip-diagram" viewBox="0 0 100 100" role="img"
+      aria-label={`${tulip.marker} diagram: follow the arrow along the route.`}>
+      <line x1="50" y1="85" x2="50" y2="50" />
+      <line x1="50" y1="50" x2={end.x} y2={end.y} />
+      <circle cx="50" cy="85" r="4" />
+      <polygon points={`${end.x},${end.y} ${left.x},${left.y} ${right.x},${right.y}`} />
+      {tulip.marker === 'checkpoint' ? (
+        <g aria-hidden="true">
+          <text x="12" y="58" fontSize="18">🚩</text>
+          <text x="70" y="58" fontSize="18">🚩</text>
+        </g>
+      ) : <text x="70" y="58" fontSize="18" aria-hidden="true">🏁</text>}
     </svg>
   );
 }

@@ -14,8 +14,23 @@ three distinct valid bearings, matching boolean entry flags, valid distinct
 incoming and outgoing indices, and a permitted chosen exit. U-turns are not
 supported. A missing, malformed, or unsupported situation yields `tulip: null`:
 the frontend leaves the direction cell empty and displays a verification
-warning. Roundabouts, rotaries, starts, arrivals, ramps, merges, and other
+warning. Roundabouts, rotaries, ramps, merges, and other
 unsupported maneuvers are intentionally not drawn.
+
+Start and finish receive a simple route arrow and a checkered flag when the
+corresponding OSRM departure or arrival bearing is available. The arrow is
+rotated to point upward, not north, and does not depict surrounding roads.
+The checkered start flag is experimental.
+
+An intermediate waypoint's arrival and departure are combined into one
+checkpoint instruction. When their snapped coordinates match, the arrival
+distance is zero, and valid travel bearings differ by no more than 45 degrees,
+the diagram shows the route through the checkpoint with a red flag on each
+side. The outgoing segment reflects the difference in bearings. This is a
+schematic of the selected route, not a depiction of nearby road branches.
+Larger changes, U-turns, missing bearings, or mismatched locations leave the
+cell empty and display a verification warning rather than suggesting a
+potentially wrong direction. Verify even diagrams that are displayed.
 
 The API response includes this field on every instruction:
 
@@ -34,6 +49,11 @@ from the junction; `incoming` and `outgoing` are indices into that array.
 `null` means a diagram is unavailable, not that no junction exists. Restricted
 arms are retained as physical roads; the diagram does not distinguish them
 from allowed arms and must not be used to infer which turns are legal.
+For start, checkpoint, and finish markers, `tulip` instead contains
+`{"kind":"marker","marker":"checkpoint","turnAngle":10}` (with `marker`
+set to `start`, `checkpoint`, or `finish`). `turnAngle` is the clockwise
+difference between arrival and departure travel bearings in degrees; start
+and finish use zero.
 
 ## How it works
 

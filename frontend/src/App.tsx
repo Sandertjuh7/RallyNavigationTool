@@ -80,6 +80,12 @@ function waypointIcon(number: number) {
   });
 }
 
+function waypointLabel(index: number, count: number) {
+  if (index === 0) return 'Start';
+  if (index === count - 1) return 'Finish';
+  return `Checkpoint ${index}`;
+}
+
 function App() {
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
   const nextId = useRef(1);
@@ -161,7 +167,7 @@ function App() {
       reordered.splice(targetIndex, 0, moved);
       return reordered;
     });
-    setAnnouncement(`Waypoint ${from + 1} moved to position ${to + 1}.`);
+    setAnnouncement(`${waypointLabel(from, waypoints.length)} moved to position ${to + 1}.`);
   }
 
   function targetAt(x: number, y: number) {
@@ -246,7 +252,7 @@ function App() {
                     <button
                       type="button"
                       className="drag-handle"
-                      aria-label={`Reorder waypoint ${index + 1}; use up and down arrow keys`}
+                      aria-label={`Reorder ${waypointLabel(index, waypoints.length)}; use up and down arrow keys`}
                       onKeyDown={(event) => {
                         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
                         event.preventDefault();
@@ -272,7 +278,7 @@ function App() {
                     >&#8942;&#8942;</button>
                     <span className="point-number" aria-hidden="true">{index + 1}</span>
                     <div className="point-details">
-                      <strong>Waypoint {index + 1}</strong>
+                      <strong>{waypointLabel(index, waypoints.length)}</strong>
                       <span>{point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}</span>
                     </div>
                     <button
@@ -282,7 +288,7 @@ function App() {
                         invalidateRoute();
                         setWaypoints((current) => current.filter((item) => item.id !== point.id));
                       }}
-                      aria-label={`Remove waypoint ${index + 1}`}
+                      aria-label={`Remove ${waypointLabel(index, waypoints.length)}`}
                     >
                       Remove
                     </button>
@@ -359,8 +365,8 @@ function App() {
                 key={`${point.id}-${index}`}
                 position={[point.latitude, point.longitude]}
                 icon={waypointIcon(index + 1)}
-                title={`Waypoint ${index + 1}`}
-                alt={`Waypoint ${index + 1}`}
+                title={waypointLabel(index, waypoints.length)}
+                alt={waypointLabel(index, waypoints.length)}
               />
             ))}
           </MapContainer>
@@ -406,7 +412,7 @@ function App() {
                   <td>{((instruction.distanceFromStart - (route.instructions[index - 1]?.distanceFromStart ?? 0)) / 1000).toFixed(2)} km</td>
                   <td className="diagram-cell">{instruction.tulip && <TulipDiagram tulip={instruction.tulip} />}</td>
                   <td>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}
-                    {!instruction.tulip && <span className="diagram-warning"> Diagram unavailable; verify the junction.</span>}
+                    {!instruction.tulip && <span className="diagram-warning"> Diagram unavailable; verify the route.</span>}
                   </td>
                   <td>{(Math.max(0, route.distance - instruction.distanceFromStart) / 1000).toFixed(2)} km</td>
                 </tr>
