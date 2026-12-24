@@ -1,4 +1,4 @@
-import { checkpointTulip, generateTulip, markerTulip } from './tulip.js';
+import { checkpointTulip, generateTulip, markerTulip, roundaboutTulip } from './tulip.js';
 import type { Tulip } from './tulip.js';
 
 export type Instruction = {
@@ -63,6 +63,7 @@ function capitalize(text: string): string {
 export function generateInstructions(legs: unknown, waypointCount: number): Instruction[] | null {
   if (!Array.isArray(legs) || legs.length !== waypointCount - 1) return null;
   const instructions: Instruction[] = [];
+  const roundaboutBearings = new Map<Instruction, unknown>();
   let distanceFromStart = 0;
   let checkpointArrival: { location: [number, number]; bearing: unknown; distance: number } | null = null;
   for (const [legIndex, leg] of legs.entries()) {
@@ -106,7 +107,13 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
         const tulip = type === 'depart' ? markerTulip('start', step.maneuver.bearing_after) :
           type === 'arrive' ? markerTulip('finish', step.maneuver.bearing_before) :
           result.warning ? null : generateTulip(type, step.maneuver.modifier, location, step.intersections);
-        instructions.push({ ...result, type, location, distanceFromStart, distanceToNext: step.distance, tulip });
+        const instruction = { ...result, type, location, distanceFromStart, distanceToNext: step.distance, tulip };
+        instructions.push(instruction);
+        if (type === 'roundabout' || type === 'rotary') {
+          roundaboutBearings.set(instruction, step.maneuver.bearing_before);
+        } else if (type === 'exit roundabout' || type === 'exit rotary') {
+          roundaboutBearings.set(instruction, step.maneuver.bearing_after);
+        }
       }
       distanceFromStart += step.distance;
       if (!Number.isFinite(distanceFromStart)) return null;
@@ -119,10 +126,14 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
     const matchingExit = instruction.type === 'roundabout' ? 'exit roundabout' :
       instruction.type === 'rotary' ? 'exit rotary' : null;
     if (matchingExit && next?.type === matchingExit) {
+      const tulip = instruction.distanceToNext > 0
+        ? roundaboutTulip(roundaboutBearings.get(instruction), roundaboutBearings.get(next))
+        : null;
       combined.push({
         ...instruction,
         distanceToNext: instruction.distanceToNext + next.distanceToNext,
-        tulip: null,
+        warning: instruction.warning || tulip !== null,
+        tulip,
       });
       index++;
     } else {

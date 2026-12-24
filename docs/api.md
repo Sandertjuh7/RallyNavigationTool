@@ -104,8 +104,8 @@ Its `distanceToNext` includes both step distances. Other intervening maneuvers
 are preserved. `location` uses `[longitude, latitude]`;
 `distanceFromStart` and `distanceToNext` are metres along the route, derived
 from OSRM step distances. `type` is the OSRM maneuver type or `checkpoint`.
-A `warning` of `true` means the maneuver or direction was not recognized
-and requires verification; unknown turns are not silently invented. `tulip`
+A `warning` of `true` means the maneuver or diagram requires verification,
+including incomplete roundabout previews; unknown turns are not silently invented. `tulip`
 is either junction-bearing data or `null` when no diagram is available; see
 the [tulip generator documentation](tulip-generator.md).
 
@@ -181,7 +181,7 @@ coordinates. Verify the resulting route, access restrictions, and current road
 conditions before using it. OSRM chooses which maneuvers to report, so these
 instructions do not include every intersection. They are an early preview,
 not a validated rallybook. The API does not currently return snapped points,
-complete intersection topology or tulip-style roundabout diagrams.
+complete intersection topology or verified roundabout diagrams.
 
 ## Provider, privacy, and deployment considerations
 

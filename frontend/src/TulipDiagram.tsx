@@ -10,10 +10,16 @@ type MarkerTulip = {
   turnAngle: number;
 };
 
-export type Tulip = JunctionTulip | MarkerTulip;
+type RoundaboutTulip = { kind: 'roundabout'; turnAngle: number };
+
+export type Tulip = JunctionTulip | MarkerTulip | RoundaboutTulip;
 
 export function isTulip(value: unknown): value is Tulip {
   if (typeof value === 'object' && value !== null && 'kind' in value) {
+    if (value.kind === 'roundabout') {
+      return 'turnAngle' in value && typeof value.turnAngle === 'number' &&
+        Number.isFinite(value.turnAngle) && Math.abs(value.turnAngle) <= 150;
+    }
     return value.kind === 'marker' && 'marker' in value &&
       (value.marker === 'start' || value.marker === 'checkpoint' || value.marker === 'finish') &&
       'turnAngle' in value && typeof value.turnAngle === 'number' && Number.isFinite(value.turnAngle) &&
@@ -32,7 +38,8 @@ export function isTulip(value: unknown): value is Tulip {
 }
 
 export function TulipDiagram({ tulip }: { tulip: Tulip }) {
-  if ('kind' in tulip) return <MarkerDiagram tulip={tulip} />;
+  if ('kind' in tulip) return tulip.kind === 'roundabout'
+    ? <RoundaboutDiagram tulip={tulip} /> : <MarkerDiagram tulip={tulip} />;
   const incomingBearing = tulip.bearings[tulip.incoming];
   const point = (bearing: number, length: number) => {
     const angle = (bearing - incomingBearing) * Math.PI / 180;
@@ -53,6 +60,26 @@ export function TulipDiagram({ tulip }: { tulip: Tulip }) {
       })}
       <circle cx={start.x} cy={start.y} r="4" />
       <polygon points={`${end.x},${end.y} ${arrowLeft.x},${arrowLeft.y} ${arrowRight.x},${arrowRight.y}`} />
+    </svg>
+  );
+}
+
+function RoundaboutDiagram({ tulip }: { tulip: RoundaboutTulip }) {
+  const angle = tulip.turnAngle * Math.PI / 180;
+  const dx = Math.sin(angle);
+  const dy = -Math.cos(angle);
+  const end = { x: 50 + dx * 36, y: 50 + dy * 36 };
+  const direction = Math.atan2(dy, dx);
+  const left = { x: end.x - 9 * Math.cos(direction - 0.45), y: end.y - 9 * Math.sin(direction - 0.45) };
+  const right = { x: end.x - 9 * Math.cos(direction + 0.45), y: end.y - 9 * Math.sin(direction + 0.45) };
+  return (
+    <svg className="tulip-diagram roundabout-preview" viewBox="0 0 100 100" role="img"
+      aria-label="Incomplete roundabout schematic: entry and approximate exit direction only; other roads omitted. Verify on the map.">
+      <line x1="50" y1="85" x2="50" y2="68" />
+      <circle className="roundabout-ring" cx="50" cy="50" r="18" />
+      <line x1={50 + dx * 18} y1={50 + dy * 18} x2={end.x} y2={end.y} />
+      <circle cx="50" cy="85" r="4" />
+      <polygon points={`${end.x},${end.y} ${left.x},${left.y} ${right.x},${right.y}`} />
     </svg>
   );
 }

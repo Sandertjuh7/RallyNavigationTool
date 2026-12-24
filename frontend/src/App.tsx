@@ -412,6 +412,8 @@ function App() {
                   <td>{((instruction.distanceFromStart - (route.instructions[index - 1]?.distanceFromStart ?? 0)) / 1000).toFixed(2)} km</td>
                   <td className="diagram-cell">{instruction.tulip && <TulipDiagram tulip={instruction.tulip} />}</td>
                   <td>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}
+                    {instruction.tulip && 'kind' in instruction.tulip && instruction.tulip.kind === 'roundabout' &&
+                      <span className="diagram-warning"> Incomplete schematic: other roads omitted, exit placement approximate. Verify on the map.</span>}
                     {!instruction.tulip && <span className="diagram-warning"> Diagram unavailable; verify the route.</span>}
                   </td>
                   <td>{(Math.max(0, route.distance - instruction.distanceFromStart) / 1000).toFixed(2)} km</td>

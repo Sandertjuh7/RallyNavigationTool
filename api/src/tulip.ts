@@ -10,7 +10,12 @@ export type MarkerTulip = {
   turnAngle: number;
 };
 
-export type Tulip = JunctionTulip | MarkerTulip;
+export type RoundaboutTulip = {
+  kind: 'roundabout';
+  turnAngle: number;
+};
+
+export type Tulip = JunctionTulip | MarkerTulip | RoundaboutTulip;
 
 function isBearing(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 360;
@@ -25,6 +30,13 @@ export function checkpointTulip(before: unknown, after: unknown, sameLocation: b
   const turnAngle = ((after - before + 540) % 360) - 180;
   if (Math.abs(turnAngle) > 45) return null;
   return { kind: 'marker', marker: 'checkpoint', turnAngle };
+}
+
+export function roundaboutTulip(before: unknown, after: unknown): RoundaboutTulip | null {
+  if (!isBearing(before) || !isBearing(after)) return null;
+  const turnAngle = ((after - before + 540) % 360) - 180;
+  if (Math.abs(turnAngle) > 150) return null;
+  return { kind: 'roundabout', turnAngle };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

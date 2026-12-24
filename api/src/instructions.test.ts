@@ -62,6 +62,35 @@ test('combines roundabout entry and exit, preserving distance to the next instru
   assert.equal(result?.[1].tulip, null);
 });
 
+test('produces a marked incomplete roundabout preview using paired travel bearings', () => {
+  const result = generateInstructions([{ steps: [
+    step('depart', 100),
+    step('roundabout', 150, { exit: 6, bearing_before: 350 }),
+    step('exit roundabout', 250, { bearing_after: 80 }),
+    step('arrive', 0),
+  ] }], 2);
+  assert.equal(result?.length, 3);
+  assert.deepEqual(result?.[1].tulip, { kind: 'roundabout', turnAngle: 90 });
+  assert.equal(result?.[1].warning, true);
+  assert.match(result?.[1].text ?? '', /exit 6/);
+});
+
+test('leaves roundabout preview empty without a usable matched entry and exit', () => {
+  const cases: Array<[number | undefined, number | undefined, number]> = [
+    [undefined, 90, 100], [0, undefined, 100], [0, 360, 100],
+    [0, 180, 100], [0, 90, 0],
+  ];
+  for (const [before, after, distance] of cases) {
+    const result = generateInstructions([{ steps: [
+      step('depart', 1),
+      step('roundabout', distance, { exit: 3, bearing_before: before }),
+      step('exit roundabout', 1, { bearing_after: after }),
+      step('arrive', 0),
+    ] }], 2);
+    assert.equal(result?.[1].tulip, null);
+  }
+});
+
 test('does not merge an exit across other maneuvers or checkpoint boundaries', () => {
   const result = generateInstructions([{ steps: [
     step('depart', 10), step('roundabout', 20, { exit: 2 }),

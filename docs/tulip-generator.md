@@ -14,14 +14,22 @@ three distinct valid bearings, matching boolean entry flags, valid distinct
 incoming and outgoing indices, and a permitted chosen exit. U-turns are not
 supported. A missing, malformed, or unsupported situation yields `tulip: null`:
 the frontend leaves the direction cell empty and displays a verification
-warning. Roundabouts, rotaries, ramps, merges, and other
+warning. Ramps, merges, and other
 unsupported maneuvers are intentionally not drawn.
 
-When OSRM provides consecutive roundabout entry and exit instructions, the API
-combines them into one roadbook situation, including exit numbers such as 6.
-The diagram remains empty with a warning: OSRM's travelled path does not
-reliably contain all arms, and the separate OpenStreetMap road-data integration
-needed to verify and render the whole roundabout is not implemented yet.
+When OSRM provides consecutive roundabout or rotary entry and exit instructions,
+the API combines them into one situation, including exit numbers such as 6.
+If both travel bearings are valid, the roundabout distance is positive, and
+the normalized difference is at most 150 degrees, the API returns
+`{"kind":"roundabout","turnAngle":90}` (the value is an example).
+The frontend draws a circle with an entry and an approximate exit arrow, and
+explicitly marks it incomplete. `warning` is true on these previews.
+The positions are schematic and based on travel-bearing difference, **not**
+measured attachment points. Other arms are omitted, so it does not depict the
+complete junction and must not be used to count exits. Missing bearings,
+zero-length traversal, near-U-turn directions, and unmatched entry/exit steps
+leave the direction cell empty with a warning. A separate road-data integration
+to verify and render all arms is not implemented.
 
 Start and finish receive a simple route arrow and a checkered flag when the
 corresponding OSRM departure or arrival bearing is available. The arrow is
@@ -78,7 +86,7 @@ OSRM's processed road graph, routing profile, data age, and representation
 can omit or simplify real-world or OSM features. Even a structurally valid
 intersection is not proof of completeness or legal access; the API cannot
 detect every such case. Junctions between OSRM instruction steps are not
-separately added to the roadbook. Real roundabout geometry and comprehensive
+separately added to the roadbook. Complete roundabout geometry and comprehensive
 junction matching need further design.
 
 ## Testing and evolution
