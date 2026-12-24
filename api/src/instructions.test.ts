@@ -47,6 +47,29 @@ test('keeps start and finish diagrams unavailable without valid bearings', () =>
   assert.equal(result?.[1].tulip, null);
 });
 
+test('combines roundabout entry and exit, preserving distance to the next instruction', () => {
+  const result = generateInstructions([{ steps: [
+    step('depart', 100),
+    step('roundabout', 150, { exit: 6 }, 'Example road'),
+    step('exit roundabout', 250, { modifier: 'right' }, 'Example road'),
+    step('turn', 50, { modifier: 'left' }),
+    step('arrive', 0),
+  ] }], 2);
+  assert.deepEqual(result?.map(({ type, distanceFromStart, distanceToNext }) => [type, distanceFromStart, distanceToNext]), [
+    ['depart', 0, 100], ['roundabout', 100, 400], ['turn', 500, 50], ['arrive', 550, 0],
+  ]);
+  assert.match(result?.[1].text ?? '', /exit 6/);
+  assert.equal(result?.[1].tulip, null);
+});
+
+test('does not merge an exit across other maneuvers or checkpoint boundaries', () => {
+  const result = generateInstructions([{ steps: [
+    step('depart', 10), step('roundabout', 20, { exit: 2 }),
+    step('notification', 30, { modifier: 'straight' }), step('exit roundabout', 40), step('arrive', 0),
+  ] }], 2);
+  assert.deepEqual(result?.map(({ type }) => type), ['depart', 'roundabout', 'notification', 'exit roundabout', 'arrive']);
+});
+
 test('does not invent a roundabout exit or unfamiliar maneuver', () => {
   const result = generateInstructions([{ steps: [
     step('depart', 1), step('roundabout', 2), step('future type', 3, { modifier: 'left' }),

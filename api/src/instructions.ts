@@ -112,5 +112,22 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
       if (!Number.isFinite(distanceFromStart)) return null;
     }
   }
-  return instructions;
+  const combined: Instruction[] = [];
+  for (let index = 0; index < instructions.length; index++) {
+    const instruction = instructions[index];
+    const next = instructions[index + 1];
+    const matchingExit = instruction.type === 'roundabout' ? 'exit roundabout' :
+      instruction.type === 'rotary' ? 'exit rotary' : null;
+    if (matchingExit && next?.type === matchingExit) {
+      combined.push({
+        ...instruction,
+        distanceToNext: instruction.distanceToNext + next.distanceToNext,
+        tulip: null,
+      });
+      index++;
+    } else {
+      combined.push(instruction);
+    }
+  }
+  return combined;
 }

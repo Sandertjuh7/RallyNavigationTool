@@ -97,7 +97,11 @@ guarantee of actual travel conditions.
 
 Instructions are ordered OSRM steps across all route legs, including departure
 and arrival. The arrival and departure at each intermediate waypoint are
-combined into one `checkpoint` instruction. `location` uses `[longitude, latitude]`;
+combined into one `checkpoint` instruction. An immediately consecutive
+`roundabout`/`exit roundabout` or
+`rotary`/`exit rotary` pair is also combined into one instruction at the entry.
+Its `distanceToNext` includes both step distances. Other intervening maneuvers
+are preserved. `location` uses `[longitude, latitude]`;
 `distanceFromStart` and `distanceToNext` are metres along the route, derived
 from OSRM step distances. `type` is the OSRM maneuver type or `checkpoint`.
 A `warning` of `true` means the maneuver or direction was not recognized

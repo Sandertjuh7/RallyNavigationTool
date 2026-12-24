@@ -17,6 +17,12 @@ the frontend leaves the direction cell empty and displays a verification
 warning. Roundabouts, rotaries, ramps, merges, and other
 unsupported maneuvers are intentionally not drawn.
 
+When OSRM provides consecutive roundabout entry and exit instructions, the API
+combines them into one roadbook situation, including exit numbers such as 6.
+The diagram remains empty with a warning: OSRM's travelled path does not
+reliably contain all arms, and the separate OpenStreetMap road-data integration
+needed to verify and render the whole roundabout is not implemented yet.
+
 Start and finish receive a simple route arrow and a checkered flag when the
 corresponding OSRM departure or arrival bearing is available. The arrow is
 rotated to point upward, not north, and does not depict surrounding roads.
