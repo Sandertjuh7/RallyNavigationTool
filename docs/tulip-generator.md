@@ -78,6 +78,11 @@ lines, and roads on the untraversed part may be missing. The Overpass view
 shows the mapped ring and roads. The combined view uses the Overpass ring and
 adds uniquely attachable OSRM arms that have no matching Overpass arm;
 ambiguous matches are not silently drawn, and discrepancies are reported.
+The mapped ring and connected arms are resized independently for legibility,
+so distances and road shapes are schematic rather than to scale. Opposite
+one-way arms with matching road names or references and sufficiently close,
+parallel geometry may be drawn as one line; uncertain pairs remain separate.
+Verify all road connections and the chosen route on the map.
 The combined view is unavailable if either source is unavailable. Each
 choice warns that the roads must be verified before producing a roadbook.
 Source choices stay in memory while the route is displayed and reset when it

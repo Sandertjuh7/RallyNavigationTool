@@ -1,17 +1,10 @@
-import { junctionGeometry, roundaboutProjection } from './tulipGeometry';
-import type { JunctionTulip } from './tulipGeometry';
+import { junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from './tulipGeometry';
+import type { JunctionTulip, RoundaboutTopology } from './tulipGeometry';
 
 type MarkerTulip = {
   kind: 'marker';
   marker: 'start' | 'checkpoint' | 'finish';
   turnAngle: number;
-};
-
-type RoundaboutTopology = {
-  ring: [number, number][];
-  arms: { ringIndex: number; points: [number, number][] }[];
-  entryArm: number;
-  exitArm: number;
 };
 
 type OsrmPreview = {
@@ -46,6 +39,18 @@ function isRoundaboutTopology(value: unknown): value is RoundaboutTopology {
     value.entryArm < 0 || value.entryArm >= arms.length ||
     !('exitArm' in value) || typeof value.exitArm !== 'number' || !Number.isInteger(value.exitArm) ||
     value.exitArm < 0 || value.exitArm >= arms.length) return false;
+  if ('pairedArms' in value) {
+    if (!Array.isArray(value.pairedArms)) return false;
+    const used = new Set<number>();
+    for (const pair of value.pairedArms) {
+      if (!Array.isArray(pair) || pair.length !== 2 ||
+        !pair.every((index: unknown) => typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < arms.length) ||
+        pair[0] === pair[1] || used.has(pair[0]) || used.has(pair[1]) ||
+        (pair.includes(value.entryArm) && pair.includes(value.exitArm))) return false;
+      used.add(pair[0]);
+      used.add(pair[1]);
+    }
+  }
   return true;
 }
 
@@ -192,18 +197,18 @@ function OsrmRoundaboutDiagram({ preview }: { preview: OsrmPreview }) {
 }
 
 function MappedRoundaboutDiagram({ tulip, topology }: { tulip: RoundaboutTulip; topology: RoundaboutTopology }) {
-  const coordinates = [...topology.ring, ...topology.arms.flatMap((arm) => arm.points)];
-  const entryArm = topology.arms[topology.entryArm];
-  const ringEntry = topology.ring[0];
-  const start = entryArm.points[entryArm.points.length - 1];
-  const next = entryArm.points[entryArm.points.length - 2];
-  const { points, startY } = roundaboutProjection(coordinates, start, next);
+  const geometry = mappedRoundaboutGeometry(topology);
+  const coordinates = [...geometry.ring, ...geometry.arms.flat()];
+  const entryArm = geometry.arms[geometry.entryArm];
+  const start = entryArm.at(-1)!;
+  const next = entryArm.at(-2)!;
+  const { points, startY } = roundaboutProjection(coordinates, start, next, 1);
   let coordinateIndex = 0;
   const project = () => points[coordinateIndex++];
-  const ring = topology.ring.map(project);
-  const arms = topology.arms.map((arm) => arm.points.map(project));
-  const end = arms[topology.exitArm].at(-1)!;
-  const previous = arms[topology.exitArm].at(-2)!;
+  const ring = geometry.ring.map(project);
+  const arms = geometry.arms.map((arm) => arm.map(project));
+  const end = arms[geometry.exitArm].at(-1)!;
+  const previous = arms[geometry.exitArm].at(-2)!;
   const angle = Math.atan2(end[1] - previous[1], end[0] - previous[0]);
   const left = [end[0] - 8 * Math.cos(angle - 0.45), end[1] - 8 * Math.sin(angle - 0.45)];
   const right = [end[0] - 8 * Math.cos(angle + 0.45), end[1] - 8 * Math.sin(angle + 0.45)];
@@ -212,7 +217,7 @@ function MappedRoundaboutDiagram({ tulip, topology }: { tulip: RoundaboutTulip; 
       aria-label={`Experimental roundabout diagram with ${arms.length} connected road arms. Enter from the dot and follow the route arrow; verify on the map.`}>
       <polyline className="roundabout-ring" points={[...ring, ring[0]].map(([x, y]) => `${x},${y}`).join(' ')} />
       {arms.map((arm, index) => (
-        <polyline key={index} points={[ring[topology.arms[index].ringIndex], ...arm]
+        <polyline key={index} points={arm
           .map(([x, y]) => `${x},${y}`).join(' ')} />
       ))}
       <circle cx={50} cy={startY} r="4" />

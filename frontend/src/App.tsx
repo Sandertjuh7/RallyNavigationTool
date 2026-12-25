@@ -107,6 +107,7 @@ function RoundaboutSelector({ tulip, number }: { tulip: RoundaboutTulip | null; 
       {available && tulip ? <TulipDiagram tulip={tulip} source={source} /> :
         <span className="diagram-warning" role="status">{source === 'combined' ? 'Combined' : source === 'osrm' ? 'OSRM' : 'Overpass'} diagram unavailable.</span>}
       <span className="diagram-warning">{sourceNotice} Verify every exit before printing.</span>
+      {source !== 'osrm' && <span className="diagram-warning">Nearby lines may be separate roads or unmerged carriageways; verify them on the map.</span>}
       {tulip?.sourcesWarning && <span className="diagram-warning">{tulip.sourcesWarning}</span>}
     </div>
   );

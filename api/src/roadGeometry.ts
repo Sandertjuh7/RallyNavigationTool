@@ -251,6 +251,7 @@ export function roundaboutTopology(
   if (exitIndex < 1) return null;
 
   const arms: RoundaboutTopology['arms'] = [];
+  const armWays: { name?: string; ref?: string; flow: number }[] = [];
   for (const [ringIndex, node] of orderedRing.entries()) {
     for (const neighbor of allNeighbors.get(node) ?? []) {
       if (component.has(neighbor)) continue;
@@ -279,6 +280,16 @@ export function roundaboutTopology(
         ringIndex,
         points: arm.points.map(([east, north]) => [base[0] + east, base[1] + north]),
       });
+      const edges = ways.flatMap((way) => way.nodes.slice(1).flatMap((end, i) => {
+        const start = way.nodes[i];
+        if (!((start === node && end === neighbor) || (start === neighbor && end === node))) return [];
+        const oneway = way.tags?.oneway;
+        const direction = oneway === 'yes' || oneway === '1' || oneway === 'true' ? 1 : oneway === '-1' ? -1 : 0;
+        const name = typeof way.tags?.name === 'string' ? way.tags.name.trim().toLowerCase() : undefined;
+        const ref = typeof way.tags?.ref === 'string' ? way.tags.ref.trim().toLowerCase() : undefined;
+        return [{ name, ref, flow: direction * (start === node ? 1 : -1) }];
+      }));
+      armWays.push(edges.length === 1 ? edges[0] : { flow: 0 });
     }
   }
   const matchingArmIndex = (ringIndex: number, target: number): number => {
@@ -299,11 +310,36 @@ export function roundaboutTopology(
   const selectedEntry = matchingArmIndex(0, (bearingBefore + 180) % 360);
   const selectedExit = matchingArmIndex(exitIndex, bearingAfter);
   if (selectedEntry < 0 || selectedExit < 0) return null;
+  const possiblePairs = arms.map((arm, index) => arms.flatMap((other, otherIndex) => {
+    if (index === otherIndex || arm.ringIndex === other.ringIndex ||
+      (index === selectedEntry && otherIndex === selectedExit) ||
+      (index === selectedExit && otherIndex === selectedEntry)) return [];
+    const first = armWays[index];
+    const second = armWays[otherIndex];
+    if (!first.flow || first.flow !== -second.flow ||
+      !((first.name && first.name === second.name) || (first.ref && first.ref === second.ref))) return [];
+    const start = offset(entry, locations.get(orderedRing[arm.ringIndex])!);
+    const otherStart = offset(entry, locations.get(orderedRing[other.ringIndex])!);
+    const end = arm.points[arm.points.length - 1];
+    const otherEnd = other.points[other.points.length - 1];
+    const direction = (point: Coordinate, origin: Coordinate) =>
+      (Math.atan2(point[0] - origin[0], point[1] - origin[1]) * 180 / Math.PI + 360) % 360;
+    return distance(start, otherStart) <= 25 && distance(end, otherEnd) <= 15 &&
+      difference(direction(end, start), direction(otherEnd, otherStart)) <= 20 ? [otherIndex] : [];
+  }));
+  const pairedArms: [number, number][] = [];
+  possiblePairs.forEach((matches, index) => {
+    if (matches.length === 1 && matches[0] > index &&
+      possiblePairs[matches[0]].length === 1 && possiblePairs[matches[0]][0] === index) {
+      pairedArms.push([index, matches[0]]);
+    }
+  });
   return {
     ring: orderedRing.map((node) => offset(entry, locations.get(node)!)),
     arms,
     entryArm: selectedEntry,
     exitArm: selectedExit,
+    ...(pairedArms.length ? { pairedArms } : {}),
   };
 }
 

@@ -133,6 +133,40 @@ test('builds a roundabout ring with skipped exits and matches selected entry and
   assert.ok(topology.arms.every((arm) => arm.points.length === 6));
 });
 
+test('identifies only unambiguous opposite one-way carriageways as a single road', () => {
+  const ring = Array.from({ length: 8 }, (_, index) => {
+    const angle = index * Math.PI / 4;
+    return point(Math.sin(angle) * 10, Math.cos(angle) * 10);
+  });
+  const shift = (origin: [number, number], north: number): [number, number] =>
+    [origin[0], origin[1] + north / 111320];
+  const ways = [
+    { id: 1, nodes: [100, 101, 102, 103, 104, 105, 106, 107, 100],
+      geometry: [...ring, ring[0]], tags: { junction: 'roundabout' } },
+    { id: 2, nodes: [100, 201], geometry: [ring[0], shift(ring[0], 24)],
+      tags: { oneway: '-1', name: 'Main Road' } },
+    { id: 3, nodes: [101, 202], geometry: [ring[1], shift(ring[1], 24)],
+      tags: { oneway: 'yes', name: 'Main Road' } },
+    { id: 4, nodes: [104, 203], geometry: [ring[4], shift(ring[4], -24)],
+      tags: { oneway: 'yes', name: 'Other Road' } },
+  ];
+  const get = () => roundaboutTopology(ring[0], ring[4], 180, 180, ways, ring.slice(0, 5));
+  const topology = get();
+  assert.ok(topology);
+  assert.equal(topology.pairedArms?.length, 1);
+  assert.ok(topology.pairedArms[0].includes(topology.entryArm));
+  assert.ok(!topology.pairedArms[0].includes(topology.exitArm));
+  ways[2].tags.name = 'Different Road';
+  assert.equal(get()?.pairedArms, undefined);
+  ways[2].tags.name = 'Main Road';
+  ways[2].tags.oneway = '-1';
+  assert.equal(get()?.pairedArms, undefined);
+  ways[2].tags.oneway = 'yes';
+  ways.push({ id: 5, nodes: [107, 204], geometry: [ring[7], shift(ring[7], 24)],
+    tags: { oneway: 'yes', name: 'Main Road' } });
+  assert.equal(get()?.pairedArms, undefined);
+});
+
 test('uses the preceding and current OSRM step for selected arms', () => {
   const result = generateInstructions([{ steps: [
     { distance: 30, maneuver: { type: 'depart', location: south.at(-1), bearing_after: 0 },

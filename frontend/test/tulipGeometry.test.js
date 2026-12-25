@@ -1,6 +1,40 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { junctionGeometry, roundaboutProjection } from '../.test-build/tulipGeometry.js';
+import { junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from '../.test-build/tulipGeometry.js';
+
+test('mapped roundabouts keep a small ring and readable arms at different map scales', () => {
+  for (const radius of [5, 50, 150]) {
+    const ring = [[0, -radius], [radius, 0], [0, radius], [-radius, 0]];
+    const arm = (ringIndex, dx, dy) => ({
+      ringIndex, points: Array.from({ length: 6 }, (_, index) =>
+        [ring[ringIndex][0] + dx * (index + 1), ring[ringIndex][1] + dy * (index + 1)]),
+    });
+    const geometry = mappedRoundaboutGeometry({
+      ring, arms: [arm(0, 0, -1), arm(1, 1, 0), arm(2, 0, 1)], entryArm: 0, exitArm: 1,
+    });
+    near(Math.hypot(...geometry.ring[0]), 14);
+    for (const path of geometry.arms) near(Math.hypot(path.at(-1)[0] - path[0][0], path.at(-1)[1] - path[0][1]), 17);
+    const entry = geometry.arms[geometry.entryArm];
+    const projected = roundaboutProjection([...geometry.ring, ...geometry.arms.flat()], entry.at(-1), entry.at(-2), 1);
+    near(Math.hypot(projected.points[0][0] - projected.points[2][0], projected.points[0][1] - projected.points[2][1]), 28);
+  }
+});
+
+test('paired carriageways become one line without losing the entry or exit', () => {
+  const ring = [[0, -10], [4, -9], [10, 0], [0, 10], [-10, 0]];
+  const arm = (ringIndex, dx, dy) => ({
+    ringIndex, points: Array.from({ length: 6 }, (_, i) =>
+      [ring[ringIndex][0] + dx * (i + 1), ring[ringIndex][1] + dy * (i + 1)]),
+  });
+  const geometry = mappedRoundaboutGeometry({
+    ring, arms: [arm(0, 0, -2), arm(1, 0, -2), arm(2, 2, 0), arm(3, 0, 2)],
+    entryArm: 0, exitArm: 2, pairedArms: [[0, 1]],
+  });
+  assert.equal(geometry.arms.length, 3);
+  assert.equal(geometry.entryArm, 0);
+  assert.equal(geometry.exitArm, 1);
+  near(geometry.arms[0][0][0], (geometry.ring[0][0] + geometry.ring[1][0]) / 2);
+});
 
 test('roundabout projection keeps right-hand roads on the right and within the diagram', () => {
   for (const [start, next, right] of [

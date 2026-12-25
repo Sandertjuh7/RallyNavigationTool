@@ -127,6 +127,9 @@ On the source-selector experiment, a roundabout tulip may contain `topology`
 `combinedTopology` (when both sources are available, even if some roads
 could not be matched), and `sourcesWarning`.
 Missing variants are unavailable, not empty roundabouts.
+Mapped topologies may also include `pairedArms`, pairs of arm indices that
+can be displayed as a single schematic road; the original arms remain in
+the response.
 
 Every successful response includes a non-empty `instructions` array. Each
 instruction has a string `text` and `type`, a two-number `location`, finite

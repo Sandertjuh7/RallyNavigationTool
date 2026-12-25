@@ -43,7 +43,9 @@ The development proxy is not a production server configuration.
   surrounding roads. On the roundabout-source-selector branch, choose Combined, Overpass, or
   OSRM for each roundabout. Combined requires both sources; unavailable
   choices are explicitly marked. OSRM only depicts the driven arc and
-  reported intersection arms. Choices are held in memory while the route is
+  reported intersection arms. Mapped diagrams use a smaller schematic ring
+  and merge opposite carriageways into one line when road data supports it.
+  Choices are held in memory while the route is
   displayed. These diagrams remain experimental, so verify every exit before
   producing a roadbook. The first partial distance is zero.
   Distances are displayed in kilometres to two decimal places. Distance to go
