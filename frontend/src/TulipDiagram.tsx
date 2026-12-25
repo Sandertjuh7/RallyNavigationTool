@@ -70,9 +70,9 @@ function UturnDiagram() {
   return (
     <svg className="tulip-diagram" viewBox="0 0 100 100" role="img"
       aria-label="Schematic U-turn: enter from the dot and return along the road. Side and surrounding roads are not verified.">
-      <path d="M 40 85 L 40 40 A 15 15 0 0 1 70 40 L 70 78" />
-      <circle cx="40" cy="85" r="4" />
-      <polygon points="70,85 65,76 75,76" />
+      <path d="M 60 85 L 60 40 A 15 15 0 0 0 30 40 L 30 78" />
+      <circle cx="60" cy="85" r="4" />
+      <polygon points="30,85 35,76 25,76" />
     </svg>
   );
 }
