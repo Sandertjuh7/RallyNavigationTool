@@ -31,6 +31,14 @@ export function isTulip(value: unknown): value is Tulip {
     new Set(value.bearings).size !== value.bearings.length ||
     !('incoming' in value) || typeof value.incoming !== 'number' || !Number.isInteger(value.incoming) ||
     !('outgoing' in value) || typeof value.outgoing !== 'number' || !Number.isInteger(value.outgoing)) return false;
+  if ('arms' in value && (!Array.isArray(value.arms) || value.arms.length !== value.bearings.length ||
+    !value.arms.every((arm: unknown) => arm === null ||
+      (typeof arm === 'object' && arm !== null && 'source' in arm &&
+        (arm.source === 'osrm' || arm.source === 'openstreetmap') && 'points' in arm &&
+        Array.isArray(arm.points) && arm.points.length === 3 &&
+        arm.points.every((point: unknown) => Array.isArray(point) && point.length === 2 &&
+          point.every((n: unknown) => typeof n === 'number' && Number.isFinite(n)) &&
+          Math.hypot(point[0], point[1]) <= 24.01))))) return false;
   return value.incoming >= 0 && value.incoming < value.bearings.length &&
     value.outgoing >= 0 && value.outgoing < value.bearings.length &&
     value.incoming !== value.outgoing;

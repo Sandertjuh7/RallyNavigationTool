@@ -11,6 +11,9 @@ let apiUrl: string;
 let upstreamPath = '';
 let upstreamStatus = 200;
 let upstreamBody: unknown;
+let overpassBody: unknown = { elements: [] };
+let overpassStatus = 200;
+let overpassQuery = '';
 const points = [{ latitude: 52.1, longitude: 5.2 }, { latitude: 52.2, longitude: 5.3 }];
 const validRoute = {
   code: 'Ok',
@@ -36,12 +39,22 @@ async function listen(server: Server): Promise<string> {
 
 before(async () => {
   upstream = createServer((request, response) => {
+    if (request.url === '/overpass') {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
+      request.on('end', () => {
+        overpassQuery = new URLSearchParams(Buffer.concat(chunks).toString()).get('data') ?? '';
+        response.writeHead(overpassStatus, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify(overpassBody));
+      });
+      return;
+    }
     upstreamPath = request.url ?? '';
     response.writeHead(upstreamStatus, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(upstreamBody));
   });
   const upstreamUrl = await listen(upstream);
-  api = createApp(`${upstreamUrl}/osrm`);
+  api = createApp(`${upstreamUrl}/osrm`, `${upstreamUrl}/overpass`);
   apiUrl = await listen(api);
 });
 
@@ -67,11 +80,42 @@ test('calculates route using ordered longitude,latitude coordinates and GeoJSON'
     instructions: [
       { type: 'depart', text: 'Start the route.', location: [5.2, 52.1], distanceFromStart: 0, distanceToNext: 200, warning: false, tulip: { kind: 'marker', marker: 'start', turnAngle: 0 }, diagramReason: null },
       { type: 'turn', text: 'Turn left onto Park Road.', location: [5.25, 52.15], distanceFromStart: 200, distanceToNext: 1000, warning: false,
-        tulip: { bearings: [0, 90, 180, 270], incoming: 2, outgoing: 3 }, diagramReason: null },
+        tulip: { bearings: [0, 90, 180, 270], incoming: 2, outgoing: 3, arms: [null, null, null, null] },
+        diagramReason: 'Some roads could not be matched reliably. 4 arm(s) shown as straight bearing-only lines.' },
       { type: 'arrive', text: 'Arrive at the destination.', location: [5.3, 52.2], distanceFromStart: 1200, distanceToNext: 0, warning: false, tulip: { kind: 'marker', marker: 'finish', turnAngle: 0 }, diagramReason: null },
     ],
   });
   assert.equal(upstreamPath, '/osrm/route/v1/driving/5.2,52.1;5.3,52.2?overview=full&geometries=geojson&steps=true');
+  assert.match(overpassQuery, /around:35,52\.15,5\.25/);
+});
+
+test('enriches untaken arms from Overpass and reports provider failure as fallback', async () => {
+  const [lon, lat] = [5.25, 52.15];
+  const geometry = (east: number, north: number) => ({
+    lon: lon + east / (111320 * Math.cos(lat * Math.PI / 180)), lat: lat + north / 111320,
+  });
+  overpassBody = { elements: [
+    { type: 'way', nodes: [1, 2, 3], geometry: [geometry(0, 0), geometry(0, 10), geometry(4, 30)] },
+    { type: 'way', nodes: [1, 4, 5], geometry: [geometry(0, 0), geometry(10, 0), geometry(30, 4)] },
+    { type: 'way', nodes: [1, 6, 7], geometry: [geometry(0, 0), geometry(0, -10), geometry(-4, -30)] },
+    { type: 'way', nodes: [1, 8, 9], geometry: [geometry(0, 0), geometry(-10, 0), geometry(-30, 4)] },
+  ] };
+  upstreamBody = validRoute;
+  const response = await request({ waypoints: points });
+  const body = await response.json() as { instructions: { tulip: { arms: { source: string }[] }; diagramReason: string }[] };
+  assert.equal(response.status, 200);
+  assert.deepEqual(body.instructions[1].tulip.arms.map((arm) => arm.source),
+    ['openstreetmap', 'openstreetmap', 'openstreetmap', 'openstreetmap']);
+  assert.match(body.instructions[1].diagramReason, /Experimental/);
+
+  overpassStatus = 503;
+  const fallback = await request({ waypoints: points });
+  const fallbackBody = await fallback.json() as { instructions: { tulip: { arms: unknown[] }; diagramReason: string }[] };
+  assert.equal(fallback.status, 200);
+  assert.deepEqual(fallbackBody.instructions[1].tulip.arms, [null, null, null, null]);
+  assert.match(fallbackBody.instructions[1].diagramReason, /could not be retrieved/);
+  overpassStatus = 200;
+  overpassBody = { elements: [] };
 });
 
 test('rejects invalid coordinates and waypoint counts without contacting OSRM', async () => {

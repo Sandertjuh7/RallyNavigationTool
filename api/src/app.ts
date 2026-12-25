@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { generateInstructions } from './instructions.js';
 import type { Instruction } from './instructions.js';
+import { enrichRoadGeometry } from './roadGeometry.js';
 
 type Waypoint = { latitude: number; longitude: number };
 type Route = { geometry: { type: 'LineString'; coordinates: number[][] }; distance: number; duration: number; instructions: Instruction[] };
@@ -72,12 +73,16 @@ function send(response: ServerResponse, status: number, body: unknown) {
   response.end(JSON.stringify(body));
 }
 
-export function createApp(osrmBaseUrl: string) {
+export function createApp(osrmBaseUrl: string, overpassUrl = 'https://overpass-api.de/api/interpreter') {
   const baseUrl = new URL(osrmBaseUrl);
   if (!['http:', 'https:'].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash) {
     throw new Error('OSRM_URL must be an HTTP(S) URL without credentials, query, or fragment.');
   }
   baseUrl.pathname = `${baseUrl.pathname.replace(/\/+$/, '')}/`;
+  const overpass = new URL(overpassUrl);
+  if (!['http:', 'https:'].includes(overpass.protocol) || overpass.username || overpass.password || overpass.search || overpass.hash) {
+    throw new Error('OVERPASS_URL must be an HTTP(S) URL without credentials, query, or fragment.');
+  }
 
   return createServer(async (request, response) => {
     if (request.url !== '/api/routes') {
@@ -116,7 +121,9 @@ export function createApp(osrmBaseUrl: string) {
         throw new RequestError(422, 'No driving route could be found for these waypoints.');
       }
       if (!upstream.ok) throw new RequestError(502, 'The routing provider could not calculate the route.');
-      send(response, 200, parseRoute(data, waypoints.length));
+      const route = parseRoute(data, waypoints.length);
+      await enrichRoadGeometry(route.instructions, overpass.href);
+      send(response, 200, route);
     } catch (error) {
       if (error instanceof RequestError) {
         send(response, error.status, { error: error.message });

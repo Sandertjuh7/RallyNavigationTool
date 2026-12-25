@@ -2,8 +2,30 @@
 
 This is an early junction-diagram preview, not a verified rallybook. It uses
 intersection data in the OSRM route response, normally derived from
-OpenStreetMap. No independent comparison with current OpenStreetMap or
-on-the-ground conditions is performed. Always verify the route and diagrams.
+OpenStreetMap, and experimentally matches nearby Overpass road geometry.
+No independent on-the-ground verification is performed. Always verify the
+route and diagrams.
+
+## Experimental road geometry branch
+
+On this feature branch, the first 40 junction diagrams per route attempt to
+show road shape as three connected straight segments per arm. The selected
+route's approach and departure use OSRM step geometry when available; other
+arms can use OpenStreetMap ways fetched from Overpass. The API sends junction
+coordinates to the configured Overpass service in one request. It defaults to
+the public `https://overpass-api.de/api/interpreter`; see [api.md](api.md)
+for configuration, privacy, and service limits.
+
+Arms are sampled at 8, 16, and 24 metres from the junction. This is a
+simplified preview, not an exact road drawing. A way is used only when there
+is a unique nearby node and an unambiguous bearing match. Geometry that is
+missing, too short, ambiguous, or cannot be retrieved is shown as a straight
+bearing-only arm, with a warning and count. Selected arms take precedence
+from OSRM; Overpass can fill missing selected arms too. Remaining junctions
+beyond the lookup limit may still use OSRM geometry, with other arms straight.
+Traffic restrictions are not depicted. OSRM and Overpass can use different
+versions of OSM data, so even matched geometry is not guaranteed correct.
+Roundabouts, markers and U-turns keep their existing schematic rendering.
 
 ## What is supported
 
@@ -75,6 +97,11 @@ from the junction; `incoming` and `outgoing` are indices into that array.
 `null` means a diagram is unavailable, not that no junction exists. Restricted
 arms are retained as physical roads; the diagram does not distinguish them
 from allowed arms and must not be used to infer which turns are legal.
+Experimental junction tulips may also have an `arms` array aligned with
+`bearings`: each entry is either `null` (straight fallback), or
+`{"source":"osrm","points":[[0,8],[2,16],[6,23]]}`. Points are east/north
+offsets in metres from the junction, sampled outward along the road at 8, 16,
+and 24 metres of travel; `source` is `osrm` or `openstreetmap`.
 For start, checkpoint, and finish markers, `tulip` instead contains
 `{"kind":"marker","marker":"checkpoint","turnAngle":10}` (with `marker`
 set to `start`, `checkpoint`, or `finish`). `turnAngle` is the clockwise
@@ -88,23 +115,21 @@ fixing it may reveal another issue.
 ## How it works
 
 - `api/src/tulip.ts` validates and extracts the first OSRM intersection from
-  each supported maneuver. `api/src/instructions.ts` attaches the result to
-  its instruction. The generator does not make separate provider requests.
-- `frontend/src/tulipGeometry.ts` turns the bearings into invisible points
-  and paths: one centre point and an endpoint for each reported arm, with a
-  path connecting only those points. It rotates the incoming arm to the
-  bottom while preserving relative angles. The incoming and outgoing indices
-  identify the points for the visible start dot and arrow.
+  each supported maneuver. `api/src/instructions.ts` attaches the result and
+  sampled OSRM step geometry to its instruction. `api/src/roadGeometry.ts`
+  fetches and matches Overpass ways for missing arms.
+- `frontend/src/tulipGeometry.ts` turns sampled arm geometry into invisible
+  points and paths, or uses a straight bearing-only path when geometry is
+  unavailable. It rotates the incoming bearing toward the bottom while
+  preserving relative geometry. The incoming and outgoing indices identify
+  the points for the visible start dot and arrow.
 - `frontend/src/TulipDiagram.tsx` draws those paths and markers. The geometry
   points themselves are not displayed. Other diagram types use their existing
   renderers. The roadbook displays diagrams in the Direction column.
-- Rotation preserves relative bearings, including oblique junctions. Straight
-  arms are schematic: road curvature, widths, traffic signs, buildings,
-  lanes, nearby junctions, and fine road geometry are not depicted. The point
-  and path representation can be extended to multiple junctions or curves, but
-  neither curves nor dual carriageways are detected or drawn yet. Additional
-  reliable road geometry and topology are needed; do not infer them from
-  bearings alone.
+- Rotation preserves relative bearings, including oblique junctions. These
+  sampled polylines do not depict road widths, traffic signs, buildings,
+  lanes or nearby junction topology. Dual carriageways and hairpin bends
+  are not detected. Do not infer them from bearings alone.
 
 OSRM's processed road graph, routing profile, data age, and representation
 can omit or simplify real-world or OSM features. Even a structurally valid

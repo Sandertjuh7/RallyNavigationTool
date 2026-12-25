@@ -31,6 +31,7 @@ OSRM server. The tests do not establish availability of the live provider.
 | --- | --- | --- |
 | `PORT` | `3000` | API listening port, an integer from 1 to 65535. |
 | `OSRM_URL` | `https://router.project-osrm.org/` | Base URL of a trusted OSRM-compatible server; path prefixes are supported. |
+| `OVERPASS_URL` | `https://overpass-api.de/api/interpreter` | Trusted Overpass interpreter endpoint used for experimental junction road geometry. |
 
 For example, after building, start the API with a local OSRM service:
 
@@ -39,7 +40,15 @@ OSRM_URL=http://127.0.0.1:5000 npm start
 ```
 
 `OSRM_URL` must be an HTTP(S) URL without credentials, a query string, or a
-fragment. The API reads it from its environment, not from requests. If `PORT`
+fragment; `OVERPASS_URL` follows the same restriction. The API reads them
+from its environment, not from requests. For each route this experimental
+branch sends up to 40 junction coordinates to Overpass in one query; the
+provider can see those locations and your server's IP address. Do not use
+the public service for routes whose locations must remain private. Overpass
+may rate-limit or be unavailable; lookup is bounded by a 10-second timeout
+and a 2 MB response limit. Missing geometry falls back to straight lines with
+a visible explanation. Public service availability and usage policies apply;
+use an appropriate self-hosted endpoint for heavier use. If `PORT`
 changes, update the frontend development proxy or deployment configuration to
 match; see [frontend.md](frontend.md).
 

@@ -2,6 +2,7 @@ export type JunctionTulip = {
   bearings: number[];
   incoming: number;
   outgoing: number;
+  arms?: ({ points: [number, number][]; source: 'osrm' | 'openstreetmap' } | null)[];
 };
 
 export type MarkerTulip = {

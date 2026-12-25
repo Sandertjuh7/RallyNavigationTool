@@ -1,5 +1,6 @@
 import { checkpointTulip, generateTulip, markerTulip, roundaboutTulip } from './tulip.js';
 import type { Tulip } from './tulip.js';
+import { routeArm } from './roadGeometry.js';
 
 export type Instruction = {
   text: string;
@@ -120,6 +121,14 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
             ? { tulip: null, diagramReason: 'The maneuver direction is unavailable or unrecognized.' }
             : generateTulip(type, step.maneuver.modifier, location, step.intersections);
         const instruction = { ...result, type, location, distanceFromStart, distanceToNext: step.distance, ...diagram };
+        if (instruction.tulip && !('kind' in instruction.tulip)) {
+          const tulip = instruction.tulip;
+          const arms = tulip.bearings.map(() => null as ReturnType<typeof routeArm>);
+          const previousStep = leg.steps[stepIndex - 1];
+          arms[tulip.incoming] = routeArm(location, isRecord(previousStep) ? previousStep.geometry : undefined, true, tulip.bearings[tulip.incoming]);
+          arms[tulip.outgoing] = routeArm(location, step.geometry, false, tulip.bearings[tulip.outgoing]);
+          if (arms.some(Boolean)) tulip.arms = arms;
+        }
         instructions.push(instruction);
         if (type === 'roundabout' || type === 'rotary') {
           roundaboutBearings.set(instruction, step.maneuver.bearing_before);

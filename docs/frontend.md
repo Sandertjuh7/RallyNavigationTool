@@ -72,3 +72,5 @@ OpenStreetMap and OSRM attribution on the map. Review the
 [tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
 and choose an appropriate provider before production use. When calculating a
 route, waypoint coordinates are sent to the API and its OSRM provider.
+On the experimental curved-geometry branch, up to 40 junction coordinates
+are also sent to the configured Overpass service; see [api.md](api.md).

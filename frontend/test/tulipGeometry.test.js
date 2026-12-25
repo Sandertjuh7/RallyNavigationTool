@@ -24,6 +24,23 @@ test('preserves oblique bearings and rotation for many arms', () => {
     near(point.x, rotated.points[index].x);
     near(point.y, rotated.points[index].y);
   });
+
   near(first.points[first.arrow].x, 50 + 35 * Math.sin(3 * Math.PI / 4));
   near(first.points[first.arrow].y, 50 - 35 * Math.cos(Math.PI / 4));
+});
+
+test('uses three measured segments for curved arms while keeping missing arms straight', () => {
+  const geometry = junctionGeometry({
+    bearings: [0, 90, 180], incoming: 2, outgoing: 0,
+    arms: [
+      { source: 'osrm', points: [[0, 8], [2, 16], [6, 23]] },
+      null,
+      { source: 'openstreetmap', points: [[0, -8], [-1, -16], [-4, -23]] },
+    ],
+  });
+  assert.deepEqual(geometry.paths.map((path) => path.length), [4, 2, 4]);
+  assert.ok(geometry.points[geometry.arrow].x > 50);
+  assert.ok(geometry.points[geometry.start].x < 50);
+  assert.equal(geometry.arrow, geometry.paths[0].at(-1));
+  assert.equal(geometry.start, geometry.paths[2].at(-1));
 });
