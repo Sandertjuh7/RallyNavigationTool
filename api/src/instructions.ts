@@ -9,6 +9,7 @@ export type Instruction = {
   distanceToNext: number;
   warning: boolean;
   tulip: Tulip | null;
+  diagramReason: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -89,6 +90,10 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
         (stepIndex < leg.steps.length - 1 && type === 'arrive')) return null;
       const intermediate = type === 'depart' ? legIndex > 0 : legIndex < legs.length - 1;
       const result = instructionText(type, step.maneuver.modifier, step.maneuver.exit, step.name ?? '', intermediate);
+      if (step.maneuver.modifier === 'uturn') {
+        result.text = `⚠️ ${result.text}`;
+        result.warning = true;
+      }
       const location: [number, number] = [step.maneuver.location[0], step.maneuver.location[1]];
       if (type === 'arrive' && intermediate) {
         checkpointArrival = { location, bearing: step.maneuver.bearing_before, distance: step.distance };
@@ -101,13 +106,20 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
           text: tulip ? `Continue through checkpoint ${legIndex}.` : `Checkpoint ${legIndex}: verify the route direction.`,
           type: 'checkpoint', location, distanceFromStart, distanceToNext: step.distance,
           warning: tulip === null, tulip,
+          diagramReason: tulip ? null : !sameLocation
+            ? 'The checkpoint arrival and departure do not match at the same location.'
+            : 'The checkpoint bearings are missing, invalid, or change direction too sharply.',
         });
         checkpointArrival = null;
       } else {
-        const tulip = type === 'depart' ? markerTulip('start', step.maneuver.bearing_after) :
-          type === 'arrive' ? markerTulip('finish', step.maneuver.bearing_before) :
-          result.warning ? null : generateTulip(type, step.maneuver.modifier, location, step.intersections);
-        const instruction = { ...result, type, location, distanceFromStart, distanceToNext: step.distance, tulip };
+        const marker = type === 'depart' ? markerTulip('start', step.maneuver.bearing_after) :
+          type === 'arrive' ? markerTulip('finish', step.maneuver.bearing_before) : undefined;
+        const diagram = marker !== undefined
+          ? { tulip: marker, diagramReason: marker ? null : 'The start or finish travel bearing is missing or invalid.' }
+          : result.warning && step.maneuver.modifier !== 'uturn'
+            ? { tulip: null, diagramReason: 'The maneuver direction is unavailable or unrecognized.' }
+            : generateTulip(type, step.maneuver.modifier, location, step.intersections);
+        const instruction = { ...result, type, location, distanceFromStart, distanceToNext: step.distance, ...diagram };
         instructions.push(instruction);
         if (type === 'roundabout' || type === 'rotary') {
           roundaboutBearings.set(instruction, step.maneuver.bearing_before);
@@ -134,9 +146,13 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
         distanceToNext: instruction.distanceToNext + next.distanceToNext,
         warning: instruction.warning || tulip !== null,
         tulip,
+        diagramReason: tulip ? 'Incomplete schematic: other roads omitted and exit placement approximate.' :
+          instruction.distanceToNext <= 0 ? 'The roundabout traversal has no positive distance.' :
+          'The roundabout entry or exit bearing is missing, invalid, or too close to a U-turn.',
       });
       index++;
     } else {
+      if (matchingExit) instruction.diagramReason = 'No immediately following matching roundabout exit was provided.';
       combined.push(instruction);
     }
   }

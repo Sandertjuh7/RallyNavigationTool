@@ -7,15 +7,27 @@ on-the-ground conditions is performed. Always verify the route and diagrams.
 
 ## What is supported
 
-For OSRM `turn`, `continue`, `end of road`, and `fork` maneuvers, the API
+For OSRM `turn`, `continue`, `new name`, `end of road`, and `fork` maneuvers, the API
 examines the first intersection of the maneuver step. A diagram is returned
 only when the intersection location matches the maneuver and has at least
 three distinct valid bearings, matching boolean entry flags, valid distinct
-incoming and outgoing indices, and a permitted chosen exit. U-turns are not
-supported. A missing, malformed, or unsupported situation yields `tulip: null`:
-the frontend leaves the direction cell empty and displays a verification
-warning. Ramps, merges, and other
+incoming and outgoing indices, and a permitted chosen exit. A straight
+`continue` or `new name` maneuver also accepts two bearings, so a simple road
+continuation can be drawn without inventing a joining road. When a third arm
+is supplied it is included, including for a road joining from behind.
+A missing, malformed, or unsupported situation yields `tulip: null`:
+the frontend leaves the direction cell empty and explains why. Ramps, merges, and other
 unsupported maneuvers are intentionally not drawn.
+
+An OSRM U-turn on a supported junction maneuver receives a simple U-turn
+symbol and a ⚠️ instruction. This is a generic schematic, not a depiction of
+the junction: the side of the loop and surrounding roads are not verified.
+The roadbook explicitly warns about this. A tight hairpin bend is not
+necessarily an OSRM U-turn, and the application does not currently detect
+such bends, insert instructions for them, or warn about them. A future design
+could examine detailed route geometry for sustained, tight changes in
+direction, then use measured geometry for a curve diagram and caution. That
+requires careful thresholds and validation so ordinary bends are not mislabeled.
 
 When OSRM provides consecutive roundabout or rotary entry and exit instructions,
 the API combines them into one situation, including exit numbers such as 6.
@@ -68,6 +80,10 @@ For start, checkpoint, and finish markers, `tulip` instead contains
 set to `start`, `checkpoint`, or `finish`). `turnAngle` is the clockwise
 difference between arrival and departure travel bearings in degrees; start
 and finish use zero.
+An explicit U-turn uses `{"kind":"uturn"}`. `diagramReason` is a human-readable
+explanation when a diagram is unavailable or intentionally incomplete, and
+otherwise `null`. It describes the first check that prevented generation;
+fixing it may reveal another issue.
 
 ## How it works
 

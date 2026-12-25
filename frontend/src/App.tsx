@@ -26,6 +26,7 @@ type Instruction = {
   distanceToNext: number;
   warning: boolean;
   tulip: Tulip | null;
+  diagramReason?: string | null;
 };
 
 function isRoute(value: unknown): value is Route {
@@ -48,6 +49,7 @@ function isRoute(value: unknown): value is Route {
         !('type' in item) || typeof item.type !== 'string' ||
         !('warning' in item) || typeof item.warning !== 'boolean' ||
         !('tulip' in item) || (item.tulip !== null && !isTulip(item.tulip)) ||
+        ('diagramReason' in item && item.diagramReason !== null && typeof item.diagramReason !== 'string') ||
         !('distanceFromStart' in item) || typeof item.distanceFromStart !== 'number' ||
         !Number.isFinite(item.distanceFromStart) || item.distanceFromStart < 0 ||
         !('distanceToNext' in item) || typeof item.distanceToNext !== 'number' ||
@@ -412,9 +414,10 @@ function App() {
                   <td>{((instruction.distanceFromStart - (route.instructions[index - 1]?.distanceFromStart ?? 0)) / 1000).toFixed(2)} km</td>
                   <td className="diagram-cell">{instruction.tulip && <TulipDiagram tulip={instruction.tulip} />}</td>
                   <td>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}
-                    {instruction.tulip && 'kind' in instruction.tulip && instruction.tulip.kind === 'roundabout' &&
+                    {instruction.diagramReason && <span className="diagram-warning"> {instruction.diagramReason} Verify on the map.</span>}
+                    {!instruction.diagramReason && instruction.tulip && 'kind' in instruction.tulip && instruction.tulip.kind === 'roundabout' &&
                       <span className="diagram-warning"> Incomplete schematic: other roads omitted, exit placement approximate. Verify on the map.</span>}
-                    {!instruction.tulip && <span className="diagram-warning"> Diagram unavailable; verify the route.</span>}
+                    {!instruction.tulip && !instruction.diagramReason && <span className="diagram-warning"> Diagram unavailable; verify the route.</span>}
                   </td>
                   <td>{(Math.max(0, route.distance - instruction.distanceFromStart) / 1000).toFixed(2)} km</td>
                 </tr>

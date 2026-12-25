@@ -8,11 +8,13 @@ type MarkerTulip = {
 };
 
 type RoundaboutTulip = { kind: 'roundabout'; turnAngle: number };
+type UturnTulip = { kind: 'uturn' };
 
-export type Tulip = JunctionTulip | MarkerTulip | RoundaboutTulip;
+export type Tulip = JunctionTulip | MarkerTulip | RoundaboutTulip | UturnTulip;
 
 export function isTulip(value: unknown): value is Tulip {
   if (typeof value === 'object' && value !== null && 'kind' in value) {
+    if (value.kind === 'uturn') return true;
     if (value.kind === 'roundabout') {
       return 'turnAngle' in value && typeof value.turnAngle === 'number' &&
         Number.isFinite(value.turnAngle) && Math.abs(value.turnAngle) <= 150;
@@ -23,7 +25,7 @@ export function isTulip(value: unknown): value is Tulip {
       (value.marker === 'checkpoint' ? Math.abs(value.turnAngle) <= 45 : value.turnAngle === 0);
   }
   if (typeof value !== 'object' || value === null ||
-    !('bearings' in value) || !Array.isArray(value.bearings) || value.bearings.length < 3 ||
+    !('bearings' in value) || !Array.isArray(value.bearings) || value.bearings.length < 2 ||
     !value.bearings.every((bearing: unknown) =>
       typeof bearing === 'number' && Number.isInteger(bearing) && bearing >= 0 && bearing < 360) ||
     new Set(value.bearings).size !== value.bearings.length ||
@@ -35,8 +37,11 @@ export function isTulip(value: unknown): value is Tulip {
 }
 
 export function TulipDiagram({ tulip }: { tulip: Tulip }) {
-  if ('kind' in tulip) return tulip.kind === 'roundabout'
-    ? <RoundaboutDiagram tulip={tulip} /> : <MarkerDiagram tulip={tulip} />;
+  if ('kind' in tulip) {
+    if (tulip.kind === 'uturn') return <UturnDiagram />;
+    return tulip.kind === 'roundabout'
+      ? <RoundaboutDiagram tulip={tulip} /> : <MarkerDiagram tulip={tulip} />;
+  }
   const geometry = junctionGeometry(tulip);
   const start = geometry.points[geometry.start];
   const end = geometry.points[geometry.arrow];
@@ -57,6 +62,17 @@ export function TulipDiagram({ tulip }: { tulip: Tulip }) {
       ))}
       <circle cx={start.x} cy={start.y} r="4" />
       <polygon points={`${end.x},${end.y} ${arrowLeft.x},${arrowLeft.y} ${arrowRight.x},${arrowRight.y}`} />
+    </svg>
+  );
+}
+
+function UturnDiagram() {
+  return (
+    <svg className="tulip-diagram" viewBox="0 0 100 100" role="img"
+      aria-label="Schematic U-turn: enter from the dot and return along the road. Side and surrounding roads are not verified.">
+      <path d="M 40 85 L 40 40 A 15 15 0 0 1 70 40 L 70 78" />
+      <circle cx="40" cy="85" r="4" />
+      <polygon points="70,85 65,76 75,76" />
     </svg>
   );
 }

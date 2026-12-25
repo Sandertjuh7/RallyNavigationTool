@@ -75,7 +75,8 @@ illustrative, not a real route):
       "distanceFromStart": 0,
       "distanceToNext": 1200,
       "warning": false,
-      "tulip": null
+      "tulip": null,
+      "diagramReason": "The start or finish travel bearing is missing or invalid."
     },
     {
       "text": "Arrive at the destination.",
@@ -84,7 +85,8 @@ illustrative, not a real route):
       "distanceFromStart": 1200,
       "distanceToNext": 0,
       "warning": false,
-      "tulip": null
+      "tulip": null,
+      "diagramReason": "The start or finish travel bearing is missing or invalid."
     }
   ]
 }
@@ -106,12 +108,16 @@ are preserved. `location` uses `[longitude, latitude]`;
 from OSRM step distances. `type` is the OSRM maneuver type or `checkpoint`.
 A `warning` of `true` means the maneuver or diagram requires verification,
 including incomplete roundabout previews; unknown turns are not silently invented. `tulip`
-is either junction-bearing data or `null` when no diagram is available; see
+is diagram data or `null` when no diagram is available. `diagramReason` is
+`null` or a human-readable explanation of why a diagram is unavailable or
+incomplete; see
 the [tulip generator documentation](tulip-generator.md).
 
 Every successful response includes a non-empty `instructions` array. Each
 instruction has a string `text` and `type`, a two-number `location`, finite
-non-negative numeric distances, a boolean `warning`, and a `tulip` field.
+non-negative numeric distances, a boolean `warning`, a `tulip` field, and a
+`diagramReason` field. The frontend accepts older responses without
+`diagramReason` and displays a generic warning instead.
 The frontend checks
 these fields as well as the geometry, distance, and duration before displaying
 the route.

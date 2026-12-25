@@ -7,7 +7,7 @@ const intersection = { location, bearings: [0, 90, 180, 270], entry: [true, fals
 
 test('preserves all OSRM bearings including restricted arms and route indices', () => {
   assert.deepEqual(generateTulip('turn', 'left', location, [intersection]), {
-    bearings: [0, 90, 180, 270], incoming: 2, outgoing: 3,
+    tulip: { bearings: [0, 90, 180, 270], incoming: 2, outgoing: 3 }, diagramReason: null,
   });
 });
 
@@ -21,10 +21,32 @@ test('rejects missing, inconsistent, incomplete and unsupported situations', () 
     [{ ...intersection, in: 3 }],
     [{ ...intersection, out: 9 }],
     [{ ...intersection, bearings: [0, 90, 180, 360] }],
-  ]) assert.equal(generateTulip('turn', 'left', location, candidate), null);
-  assert.equal(generateTulip('roundabout', 'left', location, [intersection]), null);
-  assert.equal(generateTulip('depart', undefined, location, [intersection]), null);
-  assert.equal(generateTulip('turn', 'uturn', location, [intersection]), null);
+  ]) {
+    const result = generateTulip('turn', 'left', location, candidate);
+    assert.equal(result.tulip, null);
+    assert.ok(result.diagramReason);
+  }
+  assert.equal(generateTulip('roundabout', 'left', location, [intersection]).tulip, null);
+  assert.equal(generateTulip('depart', undefined, location, [intersection]).tulip, null);
+  assert.deepEqual(generateTulip('turn', 'uturn', location, [intersection]).tulip, { kind: 'uturn' });
+});
+
+test('renders only reported arms for straight road name changes and joining roads', () => {
+  const twoRoads = { location, bearings: [0, 180], entry: [true, false], in: 1, out: 0 };
+  assert.deepEqual(generateTulip('new name', 'straight', location, [twoRoads]).tulip,
+    { bearings: [0, 180], incoming: 1, outgoing: 0 });
+  const joiningRoad = { location, bearings: [0, 135, 180], entry: [true, true, false], in: 2, out: 0 };
+  assert.deepEqual(generateTulip('new name', 'straight', location, [joiningRoad]).tulip,
+    { bearings: [0, 135, 180], incoming: 2, outgoing: 0 });
+  assert.equal(generateTulip('turn', 'left', location, [twoRoads]).tulip, null);
+});
+
+test('explains why junction diagrams are unavailable', () => {
+  assert.match(generateTulip('turn', 'left', location, []).diagramReason ?? '', /intersection details/);
+  assert.match(generateTulip('turn', 'left', location, [{ ...intersection, location: [6, 52] }]).diagramReason ?? '', /location/);
+  assert.match(generateTulip('turn', 'left', location, [{ ...intersection, bearings: [0, 0] }]).diagramReason ?? '', /bearings/);
+  assert.match(generateTulip('turn', 'left', location, [{ ...intersection, entry: [] }]).diagramReason ?? '', /access/);
+  assert.match(generateTulip('turn', 'left', location, [{ ...intersection, out: 1 }]).diagramReason ?? '', /not permitted/);
 });
 
 test('normalizes checkpoint bearings and rejects sharp changes or invalid marker bearings', () => {

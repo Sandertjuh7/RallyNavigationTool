@@ -38,7 +38,9 @@ The development proxy is not a production server configuration.
   numbered maneuvers, total distance from the start, partial distance since
   the preceding instruction, distance to go, and early tulip diagrams for
   supported junctions. Unavailable diagrams have empty direction cells and
-  a verification warning. Some roundabouts show an incomplete entry-and-exit
+  an explanation when available, with a generic warning for older API versions.
+  U-turns show a caution and a generic schematic, not the actual loop or
+  surrounding roads. Some roundabouts show an incomplete entry-and-exit
   schematic; it omits other roads and its exit placement is approximate.
   Always check the map. The first partial distance is zero.
   Distances are displayed in kilometres to two decimal places. Distance to go

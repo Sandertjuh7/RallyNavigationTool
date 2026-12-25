@@ -65,10 +65,10 @@ test('calculates route using ordered longitude,latitude coordinates and GeoJSON'
   assert.deepEqual(await response.json(), {
     geometry: validRoute.routes[0].geometry, distance: 1200, duration: 90,
     instructions: [
-      { type: 'depart', text: 'Start the route.', location: [5.2, 52.1], distanceFromStart: 0, distanceToNext: 200, warning: false, tulip: { kind: 'marker', marker: 'start', turnAngle: 0 } },
+      { type: 'depart', text: 'Start the route.', location: [5.2, 52.1], distanceFromStart: 0, distanceToNext: 200, warning: false, tulip: { kind: 'marker', marker: 'start', turnAngle: 0 }, diagramReason: null },
       { type: 'turn', text: 'Turn left onto Park Road.', location: [5.25, 52.15], distanceFromStart: 200, distanceToNext: 1000, warning: false,
-        tulip: { bearings: [0, 90, 180, 270], incoming: 2, outgoing: 3 } },
-      { type: 'arrive', text: 'Arrive at the destination.', location: [5.3, 52.2], distanceFromStart: 1200, distanceToNext: 0, warning: false, tulip: { kind: 'marker', marker: 'finish', turnAngle: 0 } },
+        tulip: { bearings: [0, 90, 180, 270], incoming: 2, outgoing: 3 }, diagramReason: null },
+      { type: 'arrive', text: 'Arrive at the destination.', location: [5.3, 52.2], distanceFromStart: 1200, distanceToNext: 0, warning: false, tulip: { kind: 'marker', marker: 'finish', turnAngle: 0 }, diagramReason: null },
     ],
   });
   assert.equal(upstreamPath, '/osrm/route/v1/driving/5.2,52.1;5.3,52.2?overview=full&geometries=geojson&steps=true');

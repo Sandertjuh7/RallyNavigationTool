@@ -15,12 +15,15 @@ test('generates roundabout and directional instructions with cumulative distance
     ['Start the route.', 0],
     ['Enter the roundabout and take exit 2 onto Park Road.', 200],
     ['Continue through checkpoint 1.', 500],
-    ['Make a U-turn.', 600],
+    ['⚠️ Make a U-turn.', 600],
     ['Arrive at the destination.', 650],
   ]);
   assert.deepEqual(result?.[0].tulip, { kind: 'marker', marker: 'start', turnAngle: 0 });
   assert.deepEqual(result?.[2].tulip, { kind: 'marker', marker: 'checkpoint', turnAngle: 10 });
   assert.equal(result?.[2].distanceToNext, 100);
+  assert.deepEqual(result?.[3].tulip, { kind: 'uturn' });
+  assert.equal(result?.[3].warning, true);
+  assert.match(result?.[3].diagramReason ?? '', /side and surrounding roads/);
   assert.deepEqual(result?.at(-1)?.tulip, { kind: 'marker', marker: 'finish', turnAngle: 0 });
 });
 
@@ -38,6 +41,7 @@ test('does not present a U-turn or uncertain checkpoint as continuing straight',
     assert.equal(result?.[1].warning, true);
     assert.equal(result?.[1].tulip, null);
     assert.match(result?.[1].text ?? '', /verify/);
+    assert.ok(result?.[1].diagramReason);
   }
 });
 
@@ -45,6 +49,19 @@ test('keeps start and finish diagrams unavailable without valid bearings', () =>
   const result = generateInstructions([{ steps: [step('depart', 10), step('arrive', 0)] }], 2);
   assert.equal(result?.[0].tulip, null);
   assert.equal(result?.[1].tulip, null);
+  assert.match(result?.[0].diagramReason ?? '', /bearing/);
+});
+
+test('preserves a straight road name change and a joining road', () => {
+  const junction = { location: [5, 52], bearings: [0, 135, 180], entry: [true, true, false], in: 2, out: 0 };
+  const result = generateInstructions([{ steps: [
+    step('depart', 10),
+    { ...step('new name', 20, { modifier: 'straight' }, 'Kempenweg'), intersections: [junction] },
+    step('arrive', 0),
+  ] }], 2);
+  assert.equal(result?.[1].text, 'Continue straight onto Kempenweg.');
+  assert.deepEqual(result?.[1].tulip, { bearings: [0, 135, 180], incoming: 2, outgoing: 0 });
+  assert.equal(result?.[1].diagramReason, null);
 });
 
 test('combines roundabout entry and exit, preserving distance to the next instruction', () => {
@@ -60,6 +77,7 @@ test('combines roundabout entry and exit, preserving distance to the next instru
   ]);
   assert.match(result?.[1].text ?? '', /exit 6/);
   assert.equal(result?.[1].tulip, null);
+  assert.match(result?.[1].diagramReason ?? '', /bearing/);
 });
 
 test('produces a marked incomplete roundabout preview using paired travel bearings', () => {
@@ -72,6 +90,7 @@ test('produces a marked incomplete roundabout preview using paired travel bearin
   assert.equal(result?.length, 3);
   assert.deepEqual(result?.[1].tulip, { kind: 'roundabout', turnAngle: 90 });
   assert.equal(result?.[1].warning, true);
+  assert.match(result?.[1].diagramReason ?? '', /Incomplete schematic/);
   assert.match(result?.[1].text ?? '', /exit 6/);
 });
 
@@ -88,6 +107,7 @@ test('leaves roundabout preview empty without a usable matched entry and exit', 
       step('arrive', 0),
     ] }], 2);
     assert.equal(result?.[1].tulip, null);
+    assert.ok(result?.[1].diagramReason);
   }
 });
 
