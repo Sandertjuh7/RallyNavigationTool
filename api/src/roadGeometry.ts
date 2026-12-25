@@ -1,5 +1,6 @@
 import type { Instruction } from './instructions.js';
 import type { JunctionTulip } from './tulip.js';
+import { combineRoundaboutSources, osrmRoundaboutPreview } from './roundaboutSources.js';
 
 type Coordinate = [number, number];
 type Arm = { points: Coordinate[]; source: 'osrm' | 'openstreetmap' };
@@ -376,11 +377,25 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
         tulip.bearingBefore!, tulip.bearingAfter!, ways, tulip.routeGeometry)
       : null;
     tulip.topology = topology ?? undefined;
+    const osrm = osrmRoundaboutPreview(tulip);
+    tulip.osrmPreview = osrm ?? undefined;
+    if (topology && osrm) {
+      const combined = combineRoundaboutSources(topology, osrm);
+      tulip.combinedTopology = combined.topology;
+      tulip.sourcesWarning = combined.warning;
+    } else {
+      tulip.sourcesWarning = !topology && !osrm
+        ? 'Both source diagrams are unavailable; verify the roundabout before printing.'
+        : !topology
+          ? 'Combined and Overpass diagrams are unavailable; the OSRM diagram is incomplete. Verify before printing.'
+          : 'Combined and OSRM diagrams are unavailable because OSRM intersection data is incomplete. Verify before printing.';
+    }
     delete tulip.routeGeometry;
+    delete tulip.routeIntersections;
     instruction.diagramReason = topology
-      ? 'Experimental roundabout context from OpenStreetMap; verify every exit on the map.'
+      ? 'Overpass roundabout context is experimental; verify every exit on the map.'
       : index >= MAX_JUNCTIONS
-        ? 'Roundabout geometry lookup limit reached. Showing the incomplete entry/exit schematic.'
-        : `${failure ?? 'The roundabout ring or its connecting roads could not be matched reliably.'} Showing the incomplete entry/exit schematic.`;
+        ? 'Overpass roundabout geometry lookup limit reached.'
+        : `Overpass: ${failure ?? 'The roundabout ring or its connecting roads could not be matched reliably.'}`;
   }
 }

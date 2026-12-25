@@ -161,21 +161,38 @@ test('returns a full roundabout ring and all matched exit roads from OSM', async
       { distance: 30, name: 'Entry road', maneuver: { type: 'depart', location: [5.1, 52.1] },
         geometry: { type: 'LineString', coordinates: [roadCoordinates(ring[0], (routeBearing + 180) % 360)[2], ring[0]] } },
       { distance: 250, name: 'Exit road', maneuver: { type: 'roundabout', location: ring[0], exit: 2, bearing_before: routeBearing },
-        geometry: { type: 'LineString', coordinates: [ring[0], ring[1], ring[2], ring[3]] } },
+        geometry: { type: 'LineString', coordinates: [ring[0], ring[1], ring[2], ring[3]] },
+        intersections: [
+          { location: ring[0], bearings: [0, 180], in: 1, out: 0 },
+          { location: ring[1], bearings: [0, 90, 180], in: 2, out: 0 },
+        ] },
       { distance: 20, name: 'Exit road', maneuver: { type: 'exit roundabout', location: ring[3], bearing_after: 135 },
         geometry: { type: 'LineString', coordinates: [ring[3], roadCoordinates(ring[3], 135)[0]] } },
       { distance: 0, name: 'Exit road', maneuver: { type: 'arrive', location: ring[3] } },
     ] }],
   }] };
   const response = await request({ waypoints: points });
-  const body = await response.json() as { instructions: { tulip: { topology?: { ring: unknown[]; arms: unknown[] } }; diagramReason: string }[] };
+  const body = await response.json() as { instructions: { tulip: {
+    topology?: { ring: unknown[]; arms: unknown[] }; combinedTopology?: { arms: unknown[] };
+    osrmPreview?: { arms: unknown[] }; sourcesWarning?: string;
+  }; diagramReason: string }[] };
   assert.equal(response.status, 200);
   assert.ok(body.instructions[1].tulip, JSON.stringify(body.instructions));
   assert.equal(body.instructions[1].tulip.topology?.ring.length, 8);
   assert.equal(body.instructions[1].tulip.topology?.arms.length, 4);
+  assert.equal(body.instructions[1].tulip.osrmPreview?.arms.length, 1);
+  assert.equal(body.instructions[1].tulip.combinedTopology?.arms.length, 5);
+  assert.match(body.instructions[1].tulip.sourcesWarning ?? '', /Sources differ/);
   assert.match(body.instructions[1].diagramReason, /every exit/);
   assert.equal((overpassQuery.match(/way\(around:50/g) ?? []).length, 2);
   overpassBody = { elements: [] };
+  const missingOverpass = await request({ waypoints: points });
+  const fallback = await missingOverpass.json() as typeof body;
+  assert.equal(missingOverpass.status, 200);
+  assert.equal(fallback.instructions[1].tulip.topology, undefined);
+  assert.equal(fallback.instructions[1].tulip.combinedTopology, undefined);
+  assert.equal(fallback.instructions[1].tulip.osrmPreview?.arms.length, 1);
+  assert.match(fallback.instructions[1].tulip.sourcesWarning ?? '', /Combined and Overpass diagrams are unavailable/);
   upstreamBody = validRoute;
 });
 

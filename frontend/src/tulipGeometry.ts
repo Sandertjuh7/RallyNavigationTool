@@ -14,6 +14,25 @@ export type JunctionGeometry = {
   arrow: number;
 };
 
+export function roundaboutProjection(
+  coordinates: [number, number][], start: [number, number], next: [number, number],
+): { points: [number, number][]; startY: number } {
+  const angle = -Math.PI / 2 - Math.atan2(-(next[1] - start[1]), next[0] - start[0]);
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+  const rotated = coordinates.map(([east, north]) => {
+    const x = east - start[0];
+    const y = start[1] - north;
+    return [x * cosine - y * sine, x * sine + y * cosine] as [number, number];
+  });
+  const maxX = Math.max(...rotated.map(([x]) => Math.abs(x)), 1);
+  const minY = Math.min(...rotated.map(([, y]) => y), 0);
+  const maxY = Math.max(...rotated.map(([, y]) => y), 0);
+  const scale = Math.min(40 / maxX, 80 / Math.max(maxY - minY, 1), minY < 0 ? 70 / -minY : Infinity);
+  const startY = Math.max(10 - minY * scale, Math.min(80, 90 - maxY * scale));
+  return { points: rotated.map(([x, y]) => [50 + x * scale, startY + y * scale]), startY };
+}
+
 export function junctionGeometry(tulip: JunctionTulip): JunctionGeometry {
   const points: Point[] = [{ x: 0, y: 0 }];
   const paths: number[][] = [];

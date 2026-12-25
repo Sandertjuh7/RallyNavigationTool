@@ -4,6 +4,7 @@ import { divIcon } from 'leaflet';
 import { MapContainer, Marker, Polyline, TileLayer, useMapEvents } from 'react-leaflet';
 import { isTulip, TulipDiagram } from './TulipDiagram';
 import type { Tulip } from './TulipDiagram';
+import type { RoundaboutSource, RoundaboutTulip } from './TulipDiagram';
 
 type Waypoint = {
   id: number;
@@ -80,6 +81,35 @@ function waypointIcon(number: number) {
     iconSize: [32, 32],
     iconAnchor: [16, 16],
   });
+}
+
+function RoundaboutSelector({ tulip, number }: { tulip: RoundaboutTulip | null; number: number }) {
+  const [source, setSource] = useState<RoundaboutSource>('combined');
+  const available = source === 'combined' ? !!tulip?.combinedTopology :
+    source === 'overpass' ? !!tulip?.topology : !!tulip?.osrmPreview;
+  const sourceNotice = source === 'osrm'
+    ? 'OSRM shows only the driven arc and reported arms; untaken arms are straight bearings and other roads may be missing.'
+    : source === 'overpass'
+      ? 'Overpass shows mapped roads; some may be missing or not be legal exits.'
+      : 'Combined data may contain duplicates or omit roads; do not rely on it without verification.';
+  return (
+    <div className="roundabout-selector">
+      <label className="sr-only" htmlFor={`roundabout-source-${number}`}>Diagram source for instruction {number}</label>
+      <select id={`roundabout-source-${number}`} value={source}
+        onChange={(event) => {
+          const value = event.target.value;
+          if (value === 'combined' || value === 'overpass' || value === 'osrm') setSource(value);
+        }}>
+        <option value="combined">Combined</option>
+        <option value="overpass">Overpass</option>
+        <option value="osrm">OSRM</option>
+      </select>
+      {available && tulip ? <TulipDiagram tulip={tulip} source={source} /> :
+        <span className="diagram-warning" role="status">{source === 'combined' ? 'Combined' : source === 'osrm' ? 'OSRM' : 'Overpass'} diagram unavailable.</span>}
+      <span className="diagram-warning">{sourceNotice} Verify every exit before printing.</span>
+      {tulip?.sourcesWarning && <span className="diagram-warning">{tulip.sourcesWarning}</span>}
+    </div>
+  );
 }
 
 function waypointLabel(index: number, count: number) {
@@ -412,7 +442,10 @@ function App() {
                   <th scope="row">{index + 1}</th>
                   <td>{(instruction.distanceFromStart / 1000).toFixed(2)} km</td>
                   <td>{((instruction.distanceFromStart - (route.instructions[index - 1]?.distanceFromStart ?? 0)) / 1000).toFixed(2)} km</td>
-                  <td className="diagram-cell">{instruction.tulip && <TulipDiagram tulip={instruction.tulip} />}</td>
+                  <td className="diagram-cell">{instruction.type === 'roundabout' || instruction.type === 'rotary'
+                    ? <RoundaboutSelector number={index + 1} tulip={instruction.tulip && 'kind' in instruction.tulip &&
+                      instruction.tulip.kind === 'roundabout' ? instruction.tulip : null} />
+                    : instruction.tulip && <TulipDiagram tulip={instruction.tulip} />}</td>
                   <td>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}
                     {instruction.diagramReason && <span className="diagram-warning"> {instruction.diagramReason} Verify on the map.</span>}
                     {!instruction.diagramReason && instruction.tulip && 'kind' in instruction.tulip && instruction.tulip.kind === 'roundabout' &&

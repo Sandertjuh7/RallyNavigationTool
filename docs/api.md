@@ -122,6 +122,11 @@ is diagram data or `null` when no diagram is available. `diagramReason` is
 `null` or a human-readable explanation of why a diagram is unavailable or
 incomplete; see
 the [tulip generator documentation](tulip-generator.md).
+On the source-selector experiment, a roundabout tulip may contain `topology`
+(Overpass), `osrmPreview` (the driven OSRM arc and reported arms),
+`combinedTopology` (when both sources are available, even if some roads
+could not be matched), and `sourcesWarning`.
+Missing variants are unavailable, not empty roundabouts.
 
 Every successful response includes a non-empty `instructions` array. Each
 instruction has a string `text` and `type`, a two-number `location`, finite

@@ -68,8 +68,21 @@ the arrow. The ring direction uses the OSRM roundabout-step geometry when
 available. This is still experimental; check that each connection corresponds
 to a real exit. If the
 ring is missing, split ambiguously, not closed, or selected roads cannot be
-matched, the diagram falls back to the older incomplete entry/exit schematic
-with a reason. The complete mapped preview also retains a warning.
+matched, the Overpass version is unavailable with a reason.
+
+On `experiment/roundabout-source-selector`, every roundabout row has a
+source selector, initially **Combined**, with **Overpass** and **OSRM**
+alternatives. OSRM's view shows only the driven arc and intersection bearings
+reported on that arc; arms and entry/exit extensions are straight schematic
+lines, and roads on the untraversed part may be missing. The Overpass view
+shows the mapped ring and roads. The combined view uses the Overpass ring and
+adds uniquely attachable OSRM arms that have no matching Overpass arm;
+ambiguous matches are not silently drawn, and discrepancies are reported.
+The combined view is unavailable if either source is unavailable. Each
+choice warns that the roads must be verified before producing a roadbook.
+Source choices stay in memory while the route is displayed and reset when it
+is recalculated or cleared. Printing/export and persistent choices are not
+implemented; no diagram is automatically approved for a printed rallybook.
 
 Start and finish receive a simple route arrow and a checkered flag when the
 corresponding OSRM departure or arrival bearing is available. The arrow is

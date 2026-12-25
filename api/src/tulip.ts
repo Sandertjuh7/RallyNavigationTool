@@ -19,6 +19,15 @@ export type RoundaboutTulip = {
   bearingBefore?: number;
   bearingAfter?: number;
   routeGeometry?: [number, number][];
+  routeIntersections?: unknown;
+  osrmPreview?: {
+    route: [number, number][];
+    arms: { start: [number, number]; end: [number, number] }[];
+    entry: [number, number];
+    exit: [number, number];
+  };
+  combinedTopology?: RoundaboutTulip['topology'];
+  sourcesWarning?: string;
   topology?: {
     ring: [number, number][];
     arms: { ringIndex: number; points: [number, number][] }[];

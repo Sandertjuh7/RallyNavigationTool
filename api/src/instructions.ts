@@ -80,6 +80,7 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
   const instructions: Instruction[] = [];
   const roundaboutBearings = new Map<Instruction, unknown>();
   const roundaboutRoutes = new Map<Instruction, [number, number][] | undefined>();
+  const roundaboutIntersections = new Map<Instruction, unknown>();
   let distanceFromStart = 0;
   let checkpointArrival: { location: [number, number]; bearing: unknown; distance: number } | null = null;
   for (const [legIndex, leg] of legs.entries()) {
@@ -147,6 +148,7 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
         if (type === 'roundabout' || type === 'rotary') {
           roundaboutBearings.set(instruction, step.maneuver.bearing_before);
           roundaboutRoutes.set(instruction, stepRouteGeometry(step));
+          roundaboutIntersections.set(instruction, step.intersections);
         } else if (type === 'exit roundabout' || type === 'exit rotary') {
           roundaboutBearings.set(instruction, step.maneuver.bearing_after);
         }
@@ -166,6 +168,10 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
         ? roundaboutTulip(roundaboutBearings.get(instruction), roundaboutBearings.get(next),
           instruction.location, next.location, roundaboutRoutes.get(instruction))
         : null;
+      if (tulip && roundaboutIntersections.has(instruction)) {
+        const intersections = roundaboutIntersections.get(instruction);
+        if (intersections !== undefined) tulip.routeIntersections = intersections;
+      }
       combined.push({
         ...instruction,
         distanceToNext: instruction.distanceToNext + next.distanceToNext,

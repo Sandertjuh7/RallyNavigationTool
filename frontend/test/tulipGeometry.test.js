@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { junctionGeometry } from '../.test-build/tulipGeometry.js';
+import { junctionGeometry, roundaboutProjection } from '../.test-build/tulipGeometry.js';
+
+test('roundabout projection keeps right-hand roads on the right and within the diagram', () => {
+  for (const [start, next, right] of [
+    [[0, -20], [0, 0], [100, 0]],
+    [[-20, 0], [0, 0], [0, -100]],
+  ]) {
+    const { points, startY } = roundaboutProjection([start, next, right], start, next);
+    near(points[0][0], 50);
+    near(points[0][1], startY);
+    near(points[1][0], 50);
+    assert.ok(points[1][1] < startY);
+    assert.ok(points[2][0] > 50 && points[2][0] <= 90);
+    for (const [x, y] of points) assert.ok(x >= 10 && x <= 90 && y >= 10 && y <= 90);
+  }
+});
 
 function near(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} should be near ${expected}`);
