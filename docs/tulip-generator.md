@@ -74,13 +74,21 @@ and finish use zero.
 - `api/src/tulip.ts` validates and extracts the first OSRM intersection from
   each supported maneuver. `api/src/instructions.ts` attaches the result to
   its instruction. The generator does not make separate provider requests.
-- `frontend/src/TulipDiagram.tsx` rotates the incoming arm to the bottom,
-  draws the reported arms as straight lines from the junction, places a dot
-  on the incoming arm, and an arrowhead on the chosen outgoing arm. The
-  roadbook displays it in the Direction column.
+- `frontend/src/tulipGeometry.ts` turns the bearings into invisible points
+  and paths: one centre point and an endpoint for each reported arm, with a
+  path connecting only those points. It rotates the incoming arm to the
+  bottom while preserving relative angles. The incoming and outgoing indices
+  identify the points for the visible start dot and arrow.
+- `frontend/src/TulipDiagram.tsx` draws those paths and markers. The geometry
+  points themselves are not displayed. Other diagram types use their existing
+  renderers. The roadbook displays diagrams in the Direction column.
 - Rotation preserves relative bearings, including oblique junctions. Straight
   arms are schematic: road curvature, widths, traffic signs, buildings,
-  lanes, nearby junctions, and fine road geometry are not depicted.
+  lanes, nearby junctions, and fine road geometry are not depicted. The point
+  and path representation can be extended to multiple junctions or curves, but
+  neither curves nor dual carriageways are detected or drawn yet. Additional
+  reliable road geometry and topology are needed; do not infer them from
+  bearings alone.
 
 OSRM's processed road graph, routing profile, data age, and representation
 can omit or simplify real-world or OSM features. Even a structurally valid
@@ -91,8 +99,9 @@ junction matching need further design.
 
 ## Testing and evolution
 
-Run `npm test` in `api` for generator and response tests, and `npm run build`
-in `frontend` to type-check the renderer. When changing the API contract,
+Run `npm test` in `api` for generator and response tests, and `npm test` and
+`npm run build` in `frontend` for geometry tests and the renderer build.
+When changing the API contract,
 update frontend validation, both sets of documentation, and compatibility
 considerations. To see API changes locally, rebuild the API with
 `npm run build` in `api` and restart it. For provider behavior, test using

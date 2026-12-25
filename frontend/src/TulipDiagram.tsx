@@ -1,8 +1,5 @@
-type JunctionTulip = {
-  bearings: number[];
-  incoming: number;
-  outgoing: number;
-};
+import { junctionGeometry } from './tulipGeometry';
+import type { JunctionTulip } from './tulipGeometry';
 
 type MarkerTulip = {
   kind: 'marker';
@@ -40,24 +37,24 @@ export function isTulip(value: unknown): value is Tulip {
 export function TulipDiagram({ tulip }: { tulip: Tulip }) {
   if ('kind' in tulip) return tulip.kind === 'roundabout'
     ? <RoundaboutDiagram tulip={tulip} /> : <MarkerDiagram tulip={tulip} />;
-  const incomingBearing = tulip.bearings[tulip.incoming];
-  const point = (bearing: number, length: number) => {
-    const angle = (bearing - incomingBearing) * Math.PI / 180;
-    return { x: 50 - Math.sin(angle) * length, y: 50 + Math.cos(angle) * length };
-  };
-  const start = point(incomingBearing, 35);
-  const end = point(tulip.bearings[tulip.outgoing], 35);
-  const angle = Math.atan2(end.y - 50, end.x - 50);
+  const geometry = junctionGeometry(tulip);
+  const start = geometry.points[geometry.start];
+  const end = geometry.points[geometry.arrow];
+  const lastPath = geometry.paths[tulip.outgoing];
+  const previous = geometry.points[lastPath[lastPath.length - 2]];
+  const angle = Math.atan2(end.y - previous.y, end.x - previous.x);
   const arrowLeft = { x: end.x - 9 * Math.cos(angle - 0.45), y: end.y - 9 * Math.sin(angle - 0.45) };
   const arrowRight = { x: end.x - 9 * Math.cos(angle + 0.45), y: end.y - 9 * Math.sin(angle + 0.45) };
 
   return (
     <svg className="tulip-diagram" viewBox="0 0 100 100" role="img"
       aria-label="Junction diagram: enter from the dot and follow the arrow.">
-      {tulip.bearings.map((bearing, index) => {
-        const arm = point(bearing, 35);
-        return <line key={index} x1="50" y1="50" x2={arm.x} y2={arm.y} />;
-      })}
+      {geometry.paths.map((path, index) => (
+        <polyline key={index} points={path.map((point) => {
+          const { x, y } = geometry.points[point];
+          return `${x},${y}`;
+        }).join(' ')} />
+      ))}
       <circle cx={start.x} cy={start.y} r="4" />
       <polygon points={`${end.x},${end.y} ${arrowLeft.x},${arrowLeft.y} ${arrowRight.x},${arrowRight.y}`} />
     </svg>
