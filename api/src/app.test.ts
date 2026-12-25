@@ -96,16 +96,18 @@ test('enriches untaken arms from Overpass and reports provider failure as fallba
   });
   overpassBody = { elements: [
     { type: 'way', nodes: [1, 2, 3], geometry: [geometry(0, 0), geometry(0, 10), geometry(4, 30)] },
-    { type: 'way', nodes: [1, 4, 5], geometry: [geometry(0, 0), geometry(10, 0), geometry(30, 4)] },
+    { type: 'way', nodes: [1, 4, 5], geometry: [geometry(0, 0), geometry(3, 0), geometry(10, 0)] },
+    { type: 'way', nodes: [5, 10, 11], geometry: [geometry(10, 0), geometry(20, 2), geometry(30, 4)] },
     { type: 'way', nodes: [1, 6, 7], geometry: [geometry(0, 0), geometry(0, -10), geometry(-4, -30)] },
     { type: 'way', nodes: [1, 8, 9], geometry: [geometry(0, 0), geometry(-10, 0), geometry(-30, 4)] },
   ] };
   upstreamBody = validRoute;
   const response = await request({ waypoints: points });
-  const body = await response.json() as { instructions: { tulip: { arms: { source: string }[] }; diagramReason: string }[] };
+  const body = await response.json() as { instructions: { tulip: { arms: { source: string; points: [number, number][] }[] }; diagramReason: string }[] };
   assert.equal(response.status, 200);
   assert.deepEqual(body.instructions[1].tulip.arms.map((arm) => arm.source),
     ['openstreetmap', 'openstreetmap', 'openstreetmap', 'openstreetmap']);
+  assert.ok(body.instructions[1].tulip.arms[1].points[5][1] > 1);
   assert.match(body.instructions[1].diagramReason, /Experimental/);
 
   overpassStatus = 503;

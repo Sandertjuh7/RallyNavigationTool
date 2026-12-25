@@ -19,7 +19,10 @@ for configuration, privacy, and service limits.
 
 Arms are sampled every 4 metres, up to 24 metres from the junction. This is a
 simplified preview, not an exact road drawing. A way is used only when there
-is a unique nearby node and an unambiguous bearing match. Geometry that is
+is a unique nearby junction and an unambiguous bearing match. Adjacent shape
+nodes can be ignored, and a road split into multiple OSM ways is followed
+across connected nodes only while there is exactly one continuation. The
+generator stops at branches and does not guess which road continues. Geometry that is
 missing, too short, ambiguous, or cannot be retrieved is shown as a straight
 bearing-only arm, with a warning and count. Selected arms take precedence
 from OSRM; Overpass can fill missing selected arms too. Remaining junctions

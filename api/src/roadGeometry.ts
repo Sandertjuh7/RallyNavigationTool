@@ -85,22 +85,56 @@ function parseWays(data: unknown): Way[] | null {
 }
 
 export function matchOsmArms(origin: Coordinate, tulip: JunctionTulip, ways: Way[]): (Arm | null)[] {
-  const nearby = new Map<number, Coordinate>();
+  const locations = new Map<number, Coordinate>();
+  const neighbors = new Map<number, Set<number>>();
   for (const way of ways) for (let i = 0; i < way.nodes.length; i++) {
-    if (Math.hypot(...offset(origin, way.geometry[i])) <= 5) nearby.set(way.nodes[i], way.geometry[i]);
-  }
-  // Nearby separate nodes may be different levels or a divided road; do not guess.
-  if (nearby.size !== 1) return tulip.bearings.map(() => null);
-  const node = [...nearby.keys()][0];
-  const candidates: { bearing: number; coordinates: Coordinate[] }[] = [];
-  for (const way of ways) for (let i = 0; i < way.nodes.length; i++) {
-    if (way.nodes[i] !== node) continue;
-    for (const coordinates of [way.geometry.slice(i), way.geometry.slice(0, i + 1).reverse()]) {
-      if (coordinates.length < 2) continue;
-      const first = coordinates.slice(1).map((point) => offset(coordinates[0], point))
-        .find((point) => Math.hypot(...point) >= 1);
-      if (first) candidates.push({ bearing: (Math.atan2(first[0], first[1]) * 180 / Math.PI + 360) % 360, coordinates });
+    const node = way.nodes[i];
+    const known = locations.get(node);
+    if (known && distance(offset(known, way.geometry[i]), [0, 0]) > 0.2) {
+      return tulip.bearings.map(() => null);
     }
+    locations.set(node, way.geometry[i]);
+    if (!neighbors.has(node)) neighbors.set(node, new Set());
+    if (i > 0 && node !== way.nodes[i - 1]) {
+      neighbors.get(node)!.add(way.nodes[i - 1]);
+      neighbors.get(way.nodes[i - 1])!.add(node);
+    }
+  }
+  const nearby = [...locations].filter(([, point]) => Math.hypot(...offset(origin, point)) <= 5)
+    .map(([node]) => node);
+  let node: number;
+  if (nearby.length === 1) {
+    node = nearby[0];
+  } else {
+    const junctions = nearby.filter((id) => (neighbors.get(id)?.size ?? 0) >= 3);
+    // Ignore only adjacent shape nodes; separate nearby junctions remain ambiguous.
+    if (junctions.length !== 1 || nearby.some((id) => id !== junctions[0] &&
+      (neighbors.get(id)?.size !== 2 || !neighbors.get(junctions[0])?.has(id)))) {
+      return tulip.bearings.map(() => null);
+    }
+    node = junctions[0];
+  }
+  const candidates: { bearing: number; coordinates: Coordinate[] }[] = [];
+  for (const next of neighbors.get(node) ?? []) {
+    const coordinates = [locations.get(node)!];
+    const visited = new Set([node]);
+    let previous = node;
+    let current = next;
+    let length = 0;
+    while (!visited.has(current) && visited.size <= 256) {
+      visited.add(current);
+      const position = locations.get(current)!;
+      length += Math.hypot(...offset(coordinates[coordinates.length - 1], position));
+      coordinates.push(position);
+      if (length >= ARM_LENGTH) break;
+      const onward = [...(neighbors.get(current) ?? [])].filter((id) => id !== previous);
+      if (onward.length !== 1) break;
+      previous = current;
+      current = onward[0];
+    }
+    const first = coordinates.slice(1).map((point) => offset(coordinates[0], point))
+      .find((point) => Math.hypot(...point) >= 1);
+    if (first) candidates.push({ bearing: (Math.atan2(first[0], first[1]) * 180 / Math.PI + 360) % 360, coordinates });
   }
   return tulip.bearings.map((bearing) => {
     const matches = candidates.filter((candidate) => difference(candidate.bearing, bearing) <= 20);
