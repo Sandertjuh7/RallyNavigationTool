@@ -15,29 +15,38 @@ export type JunctionGeometry = {
 };
 
 export function junctionGeometry(tulip: JunctionTulip): JunctionGeometry {
-  const incomingBearing = tulip.bearings[tulip.incoming];
-  const points: Point[] = [{ x: 50, y: 50 }];
+  const points: Point[] = [{ x: 0, y: 0 }];
   const paths: number[][] = [];
 
   for (const [index, bearing] of tulip.bearings.entries()) {
     const arm = tulip.arms?.[index];
-    if (arm) {
-      const rotation = incomingBearing * Math.PI / 180;
-      const path = [0];
-      for (const [east, north] of arm.points) {
-        points.push({
-          x: 50 + (-east * Math.cos(rotation) + north * Math.sin(rotation)) * 35 / 24,
-          y: 50 + (east * Math.sin(rotation) + north * Math.cos(rotation)) * 35 / 24,
-        });
-        path.push(points.length - 1);
-      }
-      paths.push(path);
-      continue;
+    const angle = bearing * Math.PI / 180;
+    const samples = arm ? arm.points : Array.from({ length: 6 }, (_, i) =>
+      [Math.sin(angle) * 24 * (i + 1) / 6, Math.cos(angle) * 24 * (i + 1) / 6]);
+    const path = [0];
+    for (const [east, north] of samples) {
+      points.push({ x: east, y: -north });
+      path.push(points.length - 1);
     }
-    const angle = (bearing - incomingBearing) * Math.PI / 180;
-    points.push({ x: 50 - Math.sin(angle) * 35, y: 50 + Math.cos(angle) * 35 });
-    paths.push([0, points.length - 1]);
+    paths.push(path);
   }
 
-  return { points, paths, start: paths[tulip.incoming].at(-1)!, arrow: paths[tulip.outgoing].at(-1)! };
+  const incoming = paths[tulip.incoming];
+  const start = incoming[incoming.length - 1];
+  const arrow = paths[tulip.outgoing][paths[tulip.outgoing].length - 1];
+  const origin = points[start];
+  const previous = points[incoming[incoming.length - 2]];
+  const rotation = -Math.PI / 2 - Math.atan2(previous.y - origin.y, previous.x - origin.x);
+  const cosine = Math.cos(rotation);
+  const sine = Math.sin(rotation);
+  const rotated = points.map(({ x, y }) => ({
+    x: (x - origin.x) * cosine - (y - origin.y) * sine,
+    y: (x - origin.x) * sine + (y - origin.y) * cosine,
+  }));
+  const extent = Math.max(...rotated.flatMap(({ x, y }) => [Math.abs(x), Math.abs(y)]));
+  const scale = extent > 0 ? 40 / extent : 1;
+  return {
+    points: rotated.map(({ x, y }) => ({ x: 50 + x * scale, y: 50 + y * scale })),
+    paths, start, arrow,
+  };
 }

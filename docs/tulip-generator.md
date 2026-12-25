@@ -9,14 +9,15 @@ route and diagrams.
 ## Experimental road geometry branch
 
 On this feature branch, the first 40 junction diagrams per route attempt to
-show road shape as three connected straight segments per arm. The selected
+show road shape as six connected straight segments per arm, with five bend
+points. The selected
 route's approach and departure use OSRM step geometry when available; other
 arms can use OpenStreetMap ways fetched from Overpass. The API sends junction
 coordinates to the configured Overpass service in one request. It defaults to
 the public `https://overpass-api.de/api/interpreter`; see [api.md](api.md)
 for configuration, privacy, and service limits.
 
-Arms are sampled at 8, 16, and 24 metres from the junction. This is a
+Arms are sampled every 4 metres, up to 24 metres from the junction. This is a
 simplified preview, not an exact road drawing. A way is used only when there
 is a unique nearby node and an unambiguous bearing match. Geometry that is
 missing, too short, ambiguous, or cannot be retrieved is shown as a straight
@@ -25,7 +26,8 @@ from OSRM; Overpass can fill missing selected arms too. Remaining junctions
 beyond the lookup limit may still use OSRM geometry, with other arms straight.
 Traffic restrictions are not depicted. OSRM and Overpass can use different
 versions of OSM data, so even matched geometry is not guaranteed correct.
-Roundabouts, markers and U-turns keep their existing schematic rendering.
+Roundabouts, markers and U-turns retain their schematic shapes and are also
+positioned with the dot centred and the initial approach pointing upward.
 
 ## What is supported
 
@@ -99,9 +101,11 @@ arms are retained as physical roads; the diagram does not distinguish them
 from allowed arms and must not be used to infer which turns are legal.
 Experimental junction tulips may also have an `arms` array aligned with
 `bearings`: each entry is either `null` (straight fallback), or
-`{"source":"osrm","points":[[0,8],[2,16],[6,23]]}`. Points are east/north
-offsets in metres from the junction, sampled outward along the road at 8, 16,
-and 24 metres of travel; `source` is `osrm` or `openstreetmap`.
+`{"source":"osrm","points":[[0,4],[0,8],[1,12],[2,16],[4,20],[6,23]]}`.
+Points are east/north offsets in metres from the junction, sampled outward
+along the road at 4, 8, 12, 16, 20, and 24 metres of travel; `source` is
+`osrm` or `openstreetmap`. The frontend also accepts the prior three-sample
+format for compatibility with an older experimental API.
 For start, checkpoint, and finish markers, `tulip` instead contains
 `{"kind":"marker","marker":"checkpoint","turnAngle":10}` (with `marker`
 set to `start`, `checkpoint`, or `finish`). `turnAngle` is the clockwise
@@ -120,9 +124,11 @@ fixing it may reveal another issue.
   fetches and matches Overpass ways for missing arms.
 - `frontend/src/tulipGeometry.ts` turns sampled arm geometry into invisible
   points and paths, or uses a straight bearing-only path when geometry is
-  unavailable. It rotates the incoming bearing toward the bottom while
-  preserving relative geometry. The incoming and outgoing indices identify
-  the points for the visible start dot and arrow.
+  unavailable. It centres the incoming dot and rotates the whole geometry so
+  the first approach segment points upward, then uniformly scales it to fit.
+  This preserves the relative geometry; the actual junction is not necessarily
+  in the centre. The incoming and outgoing indices identify the start dot and
+  arrow.
 - `frontend/src/TulipDiagram.tsx` draws those paths and markers. The geometry
   points themselves are not displayed. Other diagram types use their existing
   renderers. The roadbook displays diagrams in the Direction column.

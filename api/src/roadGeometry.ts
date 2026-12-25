@@ -6,6 +6,7 @@ type Arm = { points: Coordinate[]; source: 'osrm' | 'openstreetmap' };
 type Way = { nodes: number[]; geometry: Coordinate[] };
 
 const ARM_LENGTH = 24;
+const ARM_SEGMENTS = 6;
 const MAX_JUNCTIONS = 40;
 const MAX_RESPONSE_BYTES = 2_000_000;
 
@@ -41,10 +42,10 @@ export function sampleArm(origin: Coordinate, coordinates: Coordinate[], bearing
   if (!first || difference((Math.atan2(first[0], first[1]) * 180 / Math.PI + 360) % 360, bearing) > 25) return null;
   const samples: Coordinate[] = [];
   let travelled = 0;
-  for (let i = 1; i < points.length && samples.length < 3; i++) {
+  for (let i = 1; i < points.length && samples.length < ARM_SEGMENTS; i++) {
     const length = distance(points[i - 1], points[i]);
-    while (length > 0 && samples.length < 3 && travelled + length >= (samples.length + 1) * ARM_LENGTH / 3) {
-      const ratio = ((samples.length + 1) * ARM_LENGTH / 3 - travelled) / length;
+    while (length > 0 && samples.length < ARM_SEGMENTS && travelled + length >= (samples.length + 1) * ARM_LENGTH / ARM_SEGMENTS) {
+      const ratio = ((samples.length + 1) * ARM_LENGTH / ARM_SEGMENTS - travelled) / length;
       samples.push([
         points[i - 1][0] + (points[i][0] - points[i - 1][0]) * ratio,
         points[i - 1][1] + (points[i][1] - points[i - 1][1]) * ratio,
@@ -52,7 +53,9 @@ export function sampleArm(origin: Coordinate, coordinates: Coordinate[], bearing
     }
     travelled += length;
   }
-  return samples.length === 3 ? { points: samples, source } : null;
+  return samples.length === ARM_SEGMENTS &&
+    samples.every((point, index) => distance(point, index === 0 ? [0, 0] : samples[index - 1]) > 0.01)
+    ? { points: samples, source } : null;
 }
 
 export function routeArm(origin: Coordinate, geometry: unknown, reverse: boolean, bearing: number): Arm | null {

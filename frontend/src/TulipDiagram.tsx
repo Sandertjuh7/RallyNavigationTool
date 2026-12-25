@@ -35,10 +35,14 @@ export function isTulip(value: unknown): value is Tulip {
     !value.arms.every((arm: unknown) => arm === null ||
       (typeof arm === 'object' && arm !== null && 'source' in arm &&
         (arm.source === 'osrm' || arm.source === 'openstreetmap') && 'points' in arm &&
-        Array.isArray(arm.points) && arm.points.length === 3 &&
+        Array.isArray(arm.points) && (arm.points.length === 3 || arm.points.length === 6) &&
         arm.points.every((point: unknown) => Array.isArray(point) && point.length === 2 &&
           point.every((n: unknown) => typeof n === 'number' && Number.isFinite(n)) &&
-          Math.hypot(point[0], point[1]) <= 24.01))))) return false;
+          Math.hypot(point[0], point[1]) <= 24.01) &&
+        arm.points.every((point: number[], index: number, points: number[][]) => {
+          const previous = index === 0 ? [0, 0] : points[index - 1];
+          return Math.hypot(point[0] - previous[0], point[1] - previous[1]) > 0.01;
+        }))))) return false;
   return value.incoming >= 0 && value.incoming < value.bearings.length &&
     value.outgoing >= 0 && value.outgoing < value.bearings.length &&
     value.incoming !== value.outgoing;
@@ -78,9 +82,11 @@ function UturnDiagram() {
   return (
     <svg className="tulip-diagram" viewBox="0 0 100 100" role="img"
       aria-label="Schematic U-turn: enter from the dot and return along the road. Side and surrounding roads are not verified.">
-      <path d="M 60 85 L 60 40 A 15 15 0 0 0 30 40 L 30 78" />
-      <circle cx="60" cy="85" r="4" />
-      <polygon points="30,85 35,76 25,76" />
+      <g transform="translate(20 7.5) scale(0.5)">
+        <path d="M 60 85 L 60 40 A 15 15 0 0 0 30 40 L 30 78" />
+        <circle cx="60" cy="85" r="4" />
+        <polygon points="30,85 35,76 25,76" />
+      </g>
     </svg>
   );
 }
@@ -96,11 +102,13 @@ function RoundaboutDiagram({ tulip }: { tulip: RoundaboutTulip }) {
   return (
     <svg className="tulip-diagram roundabout-preview" viewBox="0 0 100 100" role="img"
       aria-label="Incomplete roundabout schematic: entry and approximate exit direction only; other roads omitted. Verify on the map.">
-      <line x1="50" y1="85" x2="50" y2="68" />
-      <circle className="roundabout-ring" cx="50" cy="50" r="18" />
-      <line x1={50 + dx * 18} y1={50 + dy * 18} x2={end.x} y2={end.y} />
-      <circle cx="50" cy="85" r="4" />
-      <polygon points={`${end.x},${end.y} ${left.x},${left.y} ${right.x},${right.y}`} />
+      <g transform="translate(25 7.5) scale(0.5)">
+        <line x1="50" y1="85" x2="50" y2="68" />
+        <circle className="roundabout-ring" cx="50" cy="50" r="18" />
+        <line x1={50 + dx * 18} y1={50 + dy * 18} x2={end.x} y2={end.y} />
+        <circle cx="50" cy="85" r="4" />
+        <polygon points={`${end.x},${end.y} ${left.x},${left.y} ${right.x},${right.y}`} />
+      </g>
     </svg>
   );
 }
@@ -114,16 +122,18 @@ function MarkerDiagram({ tulip }: { tulip: MarkerTulip }) {
   return (
     <svg className="tulip-diagram" viewBox="0 0 100 100" role="img"
       aria-label={`${tulip.marker} diagram: follow the arrow along the route.`}>
-      <line x1="50" y1="85" x2="50" y2="50" />
-      <line x1="50" y1="50" x2={end.x} y2={end.y} />
-      <circle cx="50" cy="85" r="4" />
-      <polygon points={`${end.x},${end.y} ${left.x},${left.y} ${right.x},${right.y}`} />
-      {tulip.marker === 'checkpoint' ? (
-        <g aria-hidden="true">
-          <text x="12" y="58" fontSize="18">🚩</text>
-          <text x="70" y="58" fontSize="18">🚩</text>
-        </g>
-      ) : <text x="70" y="58" fontSize="18" aria-hidden="true">🏁</text>}
+      <g transform="translate(25 7.5) scale(0.5)">
+        <line x1="50" y1="85" x2="50" y2="50" />
+        <line x1="50" y1="50" x2={end.x} y2={end.y} />
+        <circle cx="50" cy="85" r="4" />
+        <polygon points={`${end.x},${end.y} ${left.x},${left.y} ${right.x},${right.y}`} />
+        {tulip.marker === 'checkpoint' ? (
+          <g aria-hidden="true">
+            <text x="12" y="58" fontSize="18">🚩</text>
+            <text x="70" y="58" fontSize="18">🚩</text>
+          </g>
+        ) : <text x="70" y="58" fontSize="18" aria-hidden="true">🏁</text>}
+      </g>
     </svg>
   );
 }

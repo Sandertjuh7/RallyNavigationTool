@@ -14,8 +14,10 @@ const tulip = { bearings: [0, 90, 180], incoming: 2, outgoing: 0 };
 test('samples route geometry outward and rejects insufficient or mismatched geometry', () => {
   const arm = routeArm(origin, { type: 'LineString', coordinates: [...south].reverse() }, true, 180);
   assert.equal(arm?.source, 'osrm');
-  assert.equal(arm?.points.length, 3);
-  assert.ok((arm?.points[2][0] ?? 0) < -1);
+  assert.equal(arm?.points.length, 6);
+  assert.ok((arm?.points[5][0] ?? 0) < -1);
+  assert.ok(Math.abs(Math.hypot(...(arm?.points[0] ?? [0, 0])) - 4) < 0.01);
+  assert.ok(Math.hypot(...(arm?.points[5] ?? [0, 0])) <= 24.01);
   assert.equal(routeArm(origin, { type: 'LineString', coordinates: north }, false, 180), null);
   assert.equal(routeArm(origin, { type: 'LineString', coordinates: north.slice(0, 2) }, false, 0), null);
 });
@@ -28,7 +30,7 @@ test('matches unselected OSM road shapes uniquely by node and bearing', () => {
   ];
   const arms = matchOsmArms(origin, tulip, ways);
   assert.deepEqual(arms.map((arm) => arm?.source), ['openstreetmap', 'openstreetmap', 'openstreetmap']);
-  assert.ok((arms[1]?.points[2][1] ?? 0) > 0);
+  assert.ok((arms[1]?.points[5][1] ?? 0) > 0);
   assert.equal(matchOsmArms(origin, tulip, [...ways, { nodes: [1, 11, 12, 13], geometry: east }])[1], null);
   assert.ok(matchOsmArms(origin, tulip, [...ways, { nodes: [99, 100], geometry: [point(2, 0), point(30, 0)] }]).every((arm) => arm === null));
 });
