@@ -43,10 +43,15 @@ export function junctionGeometry(tulip: JunctionTulip): JunctionGeometry {
     x: (x - origin.x) * cosine - (y - origin.y) * sine,
     y: (x - origin.x) * sine + (y - origin.y) * cosine,
   }));
-  const extent = Math.max(...rotated.flatMap(({ x, y }) => [Math.abs(x), Math.abs(y)]));
-  const scale = extent > 0 ? 40 / extent : 1;
+  const horizontalExtent = Math.max(...rotated.map(({ x }) => Math.abs(x)));
+  const minY = Math.min(...rotated.map(({ y }) => y));
+  const maxY = Math.max(...rotated.map(({ y }) => y));
+  const scale = Math.min(horizontalExtent > 0 ? 40 / horizontalExtent : Infinity,
+    maxY > minY ? 80 / (maxY - minY) : Infinity,
+    minY < 0 ? 70 / -minY : Infinity);
+  const startY = Math.max(10 - minY * scale, Math.min(80, 90 - maxY * scale));
   return {
-    points: rotated.map(({ x, y }) => ({ x: 50 + x * scale, y: 50 + y * scale })),
+    points: rotated.map(({ x, y }) => ({ x: 50 + x * scale, y: startY + y * scale })),
     paths, start, arrow,
   };
 }

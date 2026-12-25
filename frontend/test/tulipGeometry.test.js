@@ -11,9 +11,9 @@ function checkLayout(geometry, incoming, outgoing) {
   const path = geometry.paths[incoming];
   const next = geometry.points[path[path.length - 2]];
   near(start.x, 50);
-  near(start.y, 50);
+  assert.ok(start.y <= 80 + 1e-8);
   near(next.x, 50);
-  assert.ok(next.y < 50);
+  assert.ok(next.y < start.y);
   assert.equal(geometry.arrow, geometry.paths[outgoing].at(-1));
   for (const point of geometry.points) {
     assert.ok(point.x >= 10 - 1e-8 && point.x <= 90 + 1e-8);
@@ -21,10 +21,13 @@ function checkLayout(geometry, incoming, outgoing) {
   }
 }
 
-test('centres the dot and renders six straight segments for each fallback arm', () => {
+test('places the dot low and renders six straight segments for each fallback arm', () => {
   const geometry = junctionGeometry({ bearings: [0, 90, 180, 270], incoming: 2, outgoing: 3 });
   assert.deepEqual(geometry.paths.map((path) => path.length), [7, 7, 7, 7]);
   checkLayout(geometry, 2, 3);
+  near(geometry.points[geometry.start].y, 80);
+  near(geometry.points[geometry.arrow].y, 45);
+  near(geometry.points[geometry.paths[0].at(-1)].y, 10);
   assert.ok(geometry.points[geometry.arrow].x < 50);
 });
 
@@ -56,11 +59,24 @@ test('rotates a curved incoming approach and all other arms together', () => {
   assert.notEqual(outgoing[2].x, outgoing[3].x);
 });
 
-test('accepts earlier three-sample arms while keeping the start centred', () => {
+test('accepts earlier three-sample arms while keeping the start horizontally centred', () => {
   const geometry = junctionGeometry({
     bearings: [0, 180], incoming: 1, outgoing: 0,
     arms: [null, { source: 'osrm', points: [[0, -8], [0, -16], [-2, -24]] }],
   });
   assert.deepEqual(geometry.paths.map((path) => path.length), [7, 4]);
   checkLayout(geometry, 1, 0);
+});
+
+test('moves the dot higher when a curved junction needs the space', () => {
+  const geometry = junctionGeometry({
+    bearings: [0, 90, 180], incoming: 2, outgoing: 1,
+    arms: [
+      null, null,
+      { source: 'osrm', points: [[0, -4], [0, -8], [0, -12], [4, -16], [8, -16], [12, -16]] },
+    ],
+  });
+  checkLayout(geometry, 2, 1);
+  assert.ok(geometry.points[geometry.start].y < 79);
+  assert.ok(geometry.points.some((point) => point.y > geometry.points[geometry.start].y));
 });

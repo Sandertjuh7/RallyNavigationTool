@@ -26,8 +26,8 @@ from OSRM; Overpass can fill missing selected arms too. Remaining junctions
 beyond the lookup limit may still use OSRM geometry, with other arms straight.
 Traffic restrictions are not depicted. OSRM and Overpass can use different
 versions of OSM data, so even matched geometry is not guaranteed correct.
-Roundabouts, markers and U-turns retain their schematic shapes and are also
-positioned with the dot centred and the initial approach pointing upward.
+Roundabouts, markers and U-turns retain their schematic shapes, with the dot
+low and horizontally centred and the initial approach pointing upward.
 
 ## What is supported
 
@@ -124,11 +124,12 @@ fixing it may reveal another issue.
   fetches and matches Overpass ways for missing arms.
 - `frontend/src/tulipGeometry.ts` turns sampled arm geometry into invisible
   points and paths, or uses a straight bearing-only path when geometry is
-  unavailable. It centres the incoming dot and rotates the whole geometry so
-  the first approach segment points upward, then uniformly scales it to fit.
-  This preserves the relative geometry; the actual junction is not necessarily
-  in the centre. The incoming and outgoing indices identify the start dot and
-  arrow.
+  unavailable. It places the incoming dot horizontally centred near the
+  bottom and rotates the whole geometry so the first approach segment points
+  upward. It uniformly scales the geometry to fit, raising the dot when
+  necessary to keep roads visible. This preserves relative geometry; the
+  junction itself is not necessarily in the centre. The incoming and outgoing
+  indices identify the start dot and arrow.
 - `frontend/src/TulipDiagram.tsx` draws those paths and markers. The geometry
   points themselves are not displayed. Other diagram types use their existing
   renderers. The roadbook displays diagrams in the Direction column.

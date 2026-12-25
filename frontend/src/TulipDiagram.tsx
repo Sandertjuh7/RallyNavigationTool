@@ -82,7 +82,7 @@ function UturnDiagram() {
   return (
     <svg className="tulip-diagram" viewBox="0 0 100 100" role="img"
       aria-label="Schematic U-turn: enter from the dot and return along the road. Side and surrounding roads are not verified.">
-      <g transform="translate(20 7.5) scale(0.5)">
+      <g transform="translate(-10 -5)">
         <path d="M 60 85 L 60 40 A 15 15 0 0 0 30 40 L 30 78" />
         <circle cx="60" cy="85" r="4" />
         <polygon points="30,85 35,76 25,76" />
@@ -102,7 +102,7 @@ function RoundaboutDiagram({ tulip }: { tulip: RoundaboutTulip }) {
   return (
     <svg className="tulip-diagram roundabout-preview" viewBox="0 0 100 100" role="img"
       aria-label="Incomplete roundabout schematic: entry and approximate exit direction only; other roads omitted. Verify on the map.">
-      <g transform="translate(25 7.5) scale(0.5)">
+      <g transform="translate(0 -5)">
         <line x1="50" y1="85" x2="50" y2="68" />
         <circle className="roundabout-ring" cx="50" cy="50" r="18" />
         <line x1={50 + dx * 18} y1={50 + dy * 18} x2={end.x} y2={end.y} />
@@ -122,7 +122,7 @@ function MarkerDiagram({ tulip }: { tulip: MarkerTulip }) {
   return (
     <svg className="tulip-diagram" viewBox="0 0 100 100" role="img"
       aria-label={`${tulip.marker} diagram: follow the arrow along the route.`}>
-      <g transform="translate(25 7.5) scale(0.5)">
+      <g transform="translate(0 -5)">
         <line x1="50" y1="85" x2="50" y2="50" />
         <line x1="50" y1="50" x2={end.x} y2={end.y} />
         <circle cx="50" cy="85" r="4" />
