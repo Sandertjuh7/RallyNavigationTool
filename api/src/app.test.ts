@@ -86,7 +86,7 @@ test('calculates route using ordered longitude,latitude coordinates and GeoJSON'
     ],
   });
   assert.equal(upstreamPath, '/osrm/route/v1/driving/5.2,52.1;5.3,52.2?overview=full&geometries=geojson&steps=true');
-  assert.match(overpassQuery, /around:35,52\.15,5\.25/);
+  assert.match(overpassQuery, /around:50,52\.15,5\.25/);
 });
 
 test('enriches untaken arms from Overpass and reports provider failure as fallback', async () => {
@@ -118,6 +118,65 @@ test('enriches untaken arms from Overpass and reports provider failure as fallba
   assert.match(fallbackBody.instructions[1].diagramReason, /could not be retrieved/);
   overpassStatus = 200;
   overpassBody = { elements: [] };
+});
+
+test('returns a full roundabout ring and all matched exit roads from OSM', async () => {
+  const center: [number, number] = [5.25, 52.15];
+  const ring = Array.from({ length: 8 }, (_, index) => {
+    const angle = index * Math.PI / 4;
+    return [
+      center[0] + Math.sin(angle) * 15 / (111320 * Math.cos(center[1] * Math.PI / 180)),
+      center[1] + Math.cos(angle) * 15 / 111320,
+    ];
+  });
+  const bearingBetween = (a: number[], b: number[]) =>
+    (Math.atan2((b[0] - a[0]) * Math.cos(center[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360;
+  const routeBearing = Math.round(bearingBetween(ring[0], ring[1]));
+  const roadCoordinates = (origin: number[], bearing: number) => [10, 20, 30].map((metres) => [
+    origin[0] + Math.sin(bearing * Math.PI / 180) * metres / (111320 * Math.cos(center[1] * Math.PI / 180)),
+    origin[1] + Math.cos(bearing * Math.PI / 180) * metres / 111320,
+  ]);
+  const exits = [
+    { index: 0, bearing: (routeBearing + 180) % 360 },
+    { index: 2, bearing: 45 },
+    { index: 3, bearing: 135 },
+    { index: 5, bearing: 270 },
+  ];
+  overpassBody = { elements: [
+    { id: 1, type: 'way', nodes: [...Array.from({ length: 8 }, (_, i) => 100 + i), 100],
+      geometry: [...ring, ring[0]].map(([lon, lat]) => ({ lon, lat })),
+      tags: { highway: 'residential', junction: 'roundabout' } },
+    ...exits.map(({ index, bearing }) => {
+      const points = [ring[index], ...roadCoordinates(ring[index], bearing)];
+      return { id: 10 + index, type: 'way',
+        nodes: [100 + index, 200 + index, 300 + index, 400 + index],
+        geometry: points.map(([lon, lat]) => ({ lon, lat })),
+        tags: { highway: 'residential' } };
+    }),
+  ] };
+  upstreamBody = { code: 'Ok', routes: [{
+    geometry: { type: 'LineString', coordinates: [ring[0], ring[1], ring[2], ring[3]] },
+    distance: 300, duration: 30,
+    legs: [{ steps: [
+      { distance: 30, name: 'Entry road', maneuver: { type: 'depart', location: [5.1, 52.1] },
+        geometry: { type: 'LineString', coordinates: [roadCoordinates(ring[0], (routeBearing + 180) % 360)[2], ring[0]] } },
+      { distance: 250, name: 'Exit road', maneuver: { type: 'roundabout', location: ring[0], exit: 2, bearing_before: routeBearing },
+        geometry: { type: 'LineString', coordinates: [ring[0], ring[1], ring[2], ring[3]] } },
+      { distance: 20, name: 'Exit road', maneuver: { type: 'exit roundabout', location: ring[3], bearing_after: 135 },
+        geometry: { type: 'LineString', coordinates: [ring[3], roadCoordinates(ring[3], 135)[0]] } },
+      { distance: 0, name: 'Exit road', maneuver: { type: 'arrive', location: ring[3] } },
+    ] }],
+  }] };
+  const response = await request({ waypoints: points });
+  const body = await response.json() as { instructions: { tulip: { topology?: { ring: unknown[]; arms: unknown[] } }; diagramReason: string }[] };
+  assert.equal(response.status, 200);
+  assert.ok(body.instructions[1].tulip, JSON.stringify(body.instructions));
+  assert.equal(body.instructions[1].tulip.topology?.ring.length, 8);
+  assert.equal(body.instructions[1].tulip.topology?.arms.length, 4);
+  assert.match(body.instructions[1].diagramReason, /every exit/);
+  assert.equal((overpassQuery.match(/way\(around:50/g) ?? []).length, 2);
+  overpassBody = { elements: [] };
+  upstreamBody = validRoute;
 });
 
 test('rejects invalid coordinates and waypoint counts without contacting OSRM', async () => {

@@ -14,6 +14,17 @@ export type MarkerTulip = {
 export type RoundaboutTulip = {
   kind: 'roundabout';
   turnAngle: number;
+  entryLocation?: [number, number];
+  exitLocation?: [number, number];
+  bearingBefore?: number;
+  bearingAfter?: number;
+  routeGeometry?: [number, number][];
+  topology?: {
+    ring: [number, number][];
+    arms: { ringIndex: number; points: [number, number][] }[];
+    entryArm: number;
+    exitArm: number;
+  };
 };
 
 export type UturnTulip = { kind: 'uturn' };
@@ -36,11 +47,21 @@ export function checkpointTulip(before: unknown, after: unknown, sameLocation: b
   return { kind: 'marker', marker: 'checkpoint', turnAngle };
 }
 
-export function roundaboutTulip(before: unknown, after: unknown): RoundaboutTulip | null {
+export function roundaboutTulip(
+  before: unknown, after: unknown, entryLocation?: [number, number], exitLocation?: [number, number],
+  routeGeometry?: [number, number][],
+): RoundaboutTulip | null {
   if (!isBearing(before) || !isBearing(after)) return null;
   const turnAngle = ((after - before + 540) % 360) - 180;
   if (Math.abs(turnAngle) > 150) return null;
-  return { kind: 'roundabout', turnAngle };
+  return {
+    kind: 'roundabout', turnAngle,
+    ...(entryLocation ? { entryLocation } : {}),
+    ...(exitLocation ? { exitLocation } : {}),
+    bearingBefore: before,
+    bearingAfter: after,
+    ...(routeGeometry ? { routeGeometry } : {}),
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

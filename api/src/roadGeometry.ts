@@ -3,12 +3,19 @@ import type { JunctionTulip } from './tulip.js';
 
 type Coordinate = [number, number];
 type Arm = { points: Coordinate[]; source: 'osrm' | 'openstreetmap' };
-type Way = { nodes: number[]; geometry: Coordinate[] };
+type Way = {
+  id?: number;
+  nodes: number[];
+  geometry: Coordinate[];
+  tags?: Record<string, unknown>;
+};
 
 const ARM_LENGTH = 24;
 const ARM_SEGMENTS = 6;
 const MAX_JUNCTIONS = 40;
 const MAX_RESPONSE_BYTES = 2_000_000;
+
+export type RoundaboutTopology = NonNullable<Extract<Instruction['tulip'], { kind: 'roundabout' }>['topology']>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -34,18 +41,25 @@ function difference(a: number, b: number): number {
 }
 
 // Samples are metres east/north, outward from the junction.
-export function sampleArm(origin: Coordinate, coordinates: Coordinate[], bearing: number, source: Arm['source']): Arm | null {
+export function sampleArm(
+  origin: Coordinate, coordinates: Coordinate[], bearing: number, source: Arm['source'], allowShort = false,
+): Arm | null {
   if (coordinates.length < 2 || distance(offset(origin, coordinates[0]), [0, 0]) > 5) return null;
   const points = coordinates.map((point) => offset(origin, point));
   points[0] = [0, 0];
   const first = points.find((point) => Math.hypot(...point) >= 1);
   if (!first || difference((Math.atan2(first[0], first[1]) * 180 / Math.PI + 360) % 360, bearing) > 25) return null;
+  const total = points.slice(1).reduce((length, point, index) =>
+    length + distance(points[index], point), 0);
+  const sampleLength = Math.min(ARM_LENGTH, total);
+  if (!allowShort && sampleLength < ARM_LENGTH) return null;
   const samples: Coordinate[] = [];
   let travelled = 0;
   for (let i = 1; i < points.length && samples.length < ARM_SEGMENTS; i++) {
     const length = distance(points[i - 1], points[i]);
-    while (length > 0 && samples.length < ARM_SEGMENTS && travelled + length >= (samples.length + 1) * ARM_LENGTH / ARM_SEGMENTS) {
-      const ratio = ((samples.length + 1) * ARM_LENGTH / ARM_SEGMENTS - travelled) / length;
+    while (length > 0 && samples.length < ARM_SEGMENTS &&
+      travelled + length >= (samples.length + 1) * sampleLength / ARM_SEGMENTS) {
+      const ratio = ((samples.length + 1) * sampleLength / ARM_SEGMENTS - travelled) / length;
       samples.push([
         points[i - 1][0] + (points[i][0] - points[i - 1][0]) * ratio,
         points[i - 1][1] + (points[i][1] - points[i - 1][1]) * ratio,
@@ -79,7 +93,12 @@ function parseWays(data: unknown): Way[] | null {
       if (!coordinate(position)) return null;
       geometry.push(position);
     }
-    ways.push({ nodes: element.nodes, geometry });
+    ways.push({
+      id: typeof element.id === 'number' ? element.id : undefined,
+      nodes: element.nodes,
+      geometry,
+      tags: isRecord(element.tags) ? element.tags : {},
+    });
   }
   return ways;
 }
@@ -143,15 +162,172 @@ export function matchOsmArms(origin: Coordinate, tulip: JunctionTulip, ways: Way
   });
 }
 
+function bearing(origin: Coordinate, destination: Coordinate): number {
+  const [east, north] = offset(origin, destination);
+  return (Math.atan2(east, north) * 180 / Math.PI + 360) % 360;
+}
+
+function nearestNode(location: Coordinate, nodes: number[], locations: Map<number, Coordinate>): number | null {
+  const ranked = nodes.map((node) => ({ node, distance: Math.hypot(...offset(location, locations.get(node)!)) }))
+    .sort((a, b) => a.distance - b.distance);
+  if (!ranked.length || ranked[0].distance > 30 || (ranked[1] && ranked[1].distance - ranked[0].distance < 1)) return null;
+  return ranked[0].node;
+}
+
+export function roundaboutTopology(
+  entry: Coordinate, exit: Coordinate, bearingBefore: number, bearingAfter: number, ways: Way[],
+  routeGeometry?: Coordinate[],
+): RoundaboutTopology | null {
+  const ringWays = ways.filter((way) => way.tags?.junction === 'roundabout' || way.tags?.highway === 'circular');
+  if (!ringWays.length) return null;
+  const locations = new Map<number, Coordinate>();
+  const allNeighbors = new Map<number, Set<number>>();
+  const ringNeighbors = new Map<number, Set<number>>();
+  const ringIds = new Set(ringWays.map((way) => way.id).filter((id): id is number => id !== undefined));
+  for (const way of ways) for (let i = 0; i < way.nodes.length; i++) {
+    const node = way.nodes[i];
+    locations.set(node, way.geometry[i]);
+    if (!allNeighbors.has(node)) allNeighbors.set(node, new Set());
+    if (i > 0) {
+      const previous = way.nodes[i - 1];
+      allNeighbors.get(node)!.add(previous);
+      allNeighbors.get(previous)!.add(node);
+      if (ringIds.has(way.id!)) {
+        if (!ringNeighbors.has(node)) ringNeighbors.set(node, new Set());
+        if (!ringNeighbors.has(previous)) ringNeighbors.set(previous, new Set());
+        ringNeighbors.get(node)!.add(previous);
+        ringNeighbors.get(previous)!.add(node);
+      }
+    }
+  }
+  const candidates = [...ringNeighbors.keys()];
+  const start = nearestNode(entry, candidates, locations);
+  if (start === null) return null;
+  const component = new Set<number>();
+  const pending = [start];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (component.has(node)) continue;
+    component.add(node);
+    pending.push(...(ringNeighbors.get(node) ?? []));
+  }
+  if (component.size < 4 || component.size > 256 ||
+    [...component].some((node) => ringNeighbors.get(node)?.size !== 2)) return null;
+  const exitNode = nearestNode(exit, [...component], locations);
+  if (exitNode === null || exitNode === start) return null;
+  const adjacent = [...ringNeighbors.get(start)!];
+  const routeNext = (first: number): number[] => {
+    const order = [start];
+    let previous = start;
+    let current = first;
+    while (current !== start && order.length <= component.size) {
+      order.push(current);
+      const next = [...ringNeighbors.get(current)!].find((node) => node !== previous);
+      if (next === undefined) return [];
+      previous = current;
+      current = next;
+    }
+    return current === start && order.length === component.size ? order : [];
+  };
+  const orders = adjacent.map(routeNext);
+  if (orders.some((order) => order.length !== component.size)) return null;
+  const entryRoutePoint = routeGeometry?.reduce((closest, point, index) =>
+    distance(offset(entry, point), [0, 0]) < distance(offset(entry, routeGeometry[closest]), [0, 0]) ? index : closest, 0);
+  const routeNextPoint = entryRoutePoint === undefined ? undefined :
+    routeGeometry!.slice(entryRoutePoint + 1).find((point) => Math.hypot(...offset(entry, point)) > 1);
+  const routeBearing = routeNextPoint ? bearing(entry, routeNextPoint) : undefined;
+  const tangentBearings = orders.map((order) => {
+    if (routeBearing !== undefined) return bearing(locations.get(start)!, locations.get(order[1])!);
+    const exitIndex = order.indexOf(exitNode);
+    return exitIndex < 1 ? 360 : bearing(locations.get(order[exitIndex - 1])!, locations.get(exitNode)!);
+  });
+  const scores = tangentBearings.map((value) => difference(value, routeBearing ?? bearingAfter));
+  const direction = scores[0] === scores[1] ? -1 : scores[0] < scores[1] ? 0 : 1;
+  if (direction === -1) return null;
+  const orderedRing = orders[direction];
+  if (scores[direction] > (routeBearing === undefined ? 100 : 60)) return null;
+  const exitIndex = orderedRing.indexOf(exitNode);
+  if (exitIndex < 1) return null;
+
+  const arms: RoundaboutTopology['arms'] = [];
+  for (const [ringIndex, node] of orderedRing.entries()) {
+    for (const neighbor of allNeighbors.get(node) ?? []) {
+      if (component.has(neighbor)) continue;
+      const coords = [locations.get(node)!];
+      const visited = new Set([node]);
+      let previous = node;
+      let current = neighbor;
+      let length = 0;
+      while (!visited.has(current) && visited.size <= 256) {
+        visited.add(current);
+        const point = locations.get(current)!;
+        length += Math.hypot(...offset(coords[coords.length - 1], point));
+        coords.push(point);
+        if (length >= ARM_LENGTH) break;
+        const onward = [...(allNeighbors.get(current) ?? [])].filter((id) => id !== previous);
+        if (onward.length !== 1) break;
+        previous = current;
+        current = onward[0];
+      }
+      const armBearing = bearing(coords[0], coords[1]);
+      const arm = sampleArm(coords[0], coords, armBearing, 'openstreetmap', true);
+      if (!arm) continue;
+      if (arms.length >= 64) return null;
+      const base = offset(entry, locations.get(node)!);
+      arms.push({
+        ringIndex,
+        points: arm.points.map(([east, north]) => [base[0] + east, base[1] + north]),
+      });
+    }
+  }
+  const matchingArmIndex = (ringIndex: number, target: number): number => {
+    const candidates = arms.map((arm, index) => ({ arm, index }))
+      .filter(({ arm }) => arm.ringIndex === ringIndex)
+      .map(({ arm, index }) => ({
+        index,
+        bearing: (Math.atan2(
+          arm.points[0][0] - offset(entry, locations.get(orderedRing[ringIndex])!)[0],
+          arm.points[0][1] - offset(entry, locations.get(orderedRing[ringIndex])!)[1],
+        ) * 180 / Math.PI + 360) % 360,
+      }))
+      .sort((a, b) => difference(a.bearing, target) - difference(b.bearing, target));
+    if (!candidates.length || difference(candidates[0].bearing, target) > 35 ||
+      (candidates[1] && difference(candidates[1].bearing, target) - difference(candidates[0].bearing, target) < 10)) return -1;
+    return candidates[0].index;
+  };
+  const selectedEntry = matchingArmIndex(0, (bearingBefore + 180) % 360);
+  const selectedExit = matchingArmIndex(exitIndex, bearingAfter);
+  if (selectedEntry < 0 || selectedExit < 0) return null;
+  return {
+    ring: orderedRing.map((node) => offset(entry, locations.get(node)!)),
+    arms,
+    entryArm: selectedEntry,
+    exitArm: selectedExit,
+  };
+}
+
 export async function enrichRoadGeometry(instructions: Instruction[], endpoint: string): Promise<void> {
   const junctions = instructions.filter((instruction): instruction is Instruction & { tulip: JunctionTulip } =>
     instruction.tulip !== null && !('kind' in instruction.tulip));
+  const roundabouts = instructions.filter((instruction) =>
+    instruction.tulip !== null && 'kind' in instruction.tulip && instruction.tulip.kind === 'roundabout' &&
+    instruction.tulip.entryLocation && instruction.tulip.exitLocation &&
+    instruction.tulip.bearingBefore !== undefined && instruction.tulip.bearingAfter !== undefined);
   const selected = junctions.slice(0, MAX_JUNCTIONS);
+  const selectedRoundabouts = roundabouts.slice(0, MAX_JUNCTIONS);
   let ways: Way[] | null = null;
   let failure: string | null = null;
-  if (selected.length) {
-    const query = `[out:json][timeout:8];(${selected.map(({ location: [lon, lat] }) =>
-      `way(around:35,${lat},${lon})["highway"];`).join('')});out body geom;`;
+  if (selected.length || selectedRoundabouts.length) {
+    const locations = [
+      ...selected.map(({ location }) => location),
+      ...selectedRoundabouts.flatMap((instruction) => {
+        const tulip = instruction.tulip;
+        return tulip && 'kind' in tulip && tulip.kind === 'roundabout'
+          ? [tulip.entryLocation!, tulip.exitLocation!] : [];
+      }),
+    ];
+    const query = `[out:json][timeout:8];(${locations.map(([lon, lat]) =>
+      `way(around:50,${lat},${lon})["highway"];`).join('')});out body geom;`;
     try {
       const response = await fetch(endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded',
@@ -191,5 +367,20 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
     instruction.diagramReason = missing
       ? `${failure ?? (index >= MAX_JUNCTIONS ? 'Road geometry lookup limit reached.' : 'Some roads could not be matched reliably.')} ${missing} arm(s) shown as straight bearing-only lines.`
       : 'Experimental road geometry; road shapes and junction matching are not verified.';
+  }
+  for (const [index, instruction] of roundabouts.entries()) {
+    const tulip = instruction.tulip;
+    if (!tulip || !('kind' in tulip) || tulip.kind !== 'roundabout') continue;
+    const topology = index < MAX_JUNCTIONS && ways
+      ? roundaboutTopology(tulip.entryLocation!, tulip.exitLocation!,
+        tulip.bearingBefore!, tulip.bearingAfter!, ways, tulip.routeGeometry)
+      : null;
+    tulip.topology = topology ?? undefined;
+    delete tulip.routeGeometry;
+    instruction.diagramReason = topology
+      ? 'Experimental roundabout context from OpenStreetMap; verify every exit on the map.'
+      : index >= MAX_JUNCTIONS
+        ? 'Roundabout geometry lookup limit reached. Showing the incomplete entry/exit schematic.'
+        : `${failure ?? 'The roundabout ring or its connecting roads could not be matched reliably.'} Showing the incomplete entry/exit schematic.`;
   }
 }

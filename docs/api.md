@@ -42,9 +42,10 @@ OSRM_URL=http://127.0.0.1:5000 npm start
 `OSRM_URL` must be an HTTP(S) URL without credentials, a query string, or a
 fragment; `OVERPASS_URL` follows the same restriction. The API reads them
 from its environment, not from requests. For each route this experimental
-branch sends up to 40 junction coordinates to Overpass in one query; the
-provider can see those locations and your server's IP address. Do not use
-the public service for routes whose locations must remain private. Overpass
+branch sends up to 40 junction coordinates and roundabout entry/exit
+locations to Overpass in one query. The provider can see those locations and
+your server's IP address. Do not use the public service for routes whose
+locations must remain private. Overpass
 may rate-limit or be unavailable; lookup is bounded by a 10-second timeout
 and a 2 MB response limit. Missing geometry falls back to straight lines with
 a visible explanation. Public service availability and usage policies apply;

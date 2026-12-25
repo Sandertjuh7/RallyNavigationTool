@@ -17,6 +17,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isRouteCoordinate(value: unknown): value is [number, number] {
+  return Array.isArray(value) && value.length === 2 &&
+    typeof value[0] === 'number' && Number.isFinite(value[0]) && value[0] >= -180 && value[0] <= 180 &&
+    typeof value[1] === 'number' && Number.isFinite(value[1]) && value[1] >= -90 && value[1] <= 90;
+}
+
+function stepRouteGeometry(step: Record<string, unknown>): [number, number][] | undefined {
+  const geometry = step.geometry;
+  if (!isRecord(geometry) || geometry.type !== 'LineString' || !Array.isArray(geometry.coordinates) ||
+    geometry.coordinates.length < 2 || !geometry.coordinates.every(isRouteCoordinate)) return undefined;
+  return geometry.coordinates;
+}
+
 function direction(modifier: string): string | undefined {
   switch (modifier) {
     case 'uturn': return 'make a U-turn';
@@ -66,6 +79,7 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
   if (!Array.isArray(legs) || legs.length !== waypointCount - 1) return null;
   const instructions: Instruction[] = [];
   const roundaboutBearings = new Map<Instruction, unknown>();
+  const roundaboutRoutes = new Map<Instruction, [number, number][] | undefined>();
   let distanceFromStart = 0;
   let checkpointArrival: { location: [number, number]; bearing: unknown; distance: number } | null = null;
   for (const [legIndex, leg] of legs.entries()) {
@@ -132,6 +146,7 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
         instructions.push(instruction);
         if (type === 'roundabout' || type === 'rotary') {
           roundaboutBearings.set(instruction, step.maneuver.bearing_before);
+          roundaboutRoutes.set(instruction, stepRouteGeometry(step));
         } else if (type === 'exit roundabout' || type === 'exit rotary') {
           roundaboutBearings.set(instruction, step.maneuver.bearing_after);
         }
@@ -148,7 +163,8 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
       instruction.type === 'rotary' ? 'exit rotary' : null;
     if (matchingExit && next?.type === matchingExit) {
       const tulip = instruction.distanceToNext > 0
-        ? roundaboutTulip(roundaboutBearings.get(instruction), roundaboutBearings.get(next))
+        ? roundaboutTulip(roundaboutBearings.get(instruction), roundaboutBearings.get(next),
+          instruction.location, next.location, roundaboutRoutes.get(instruction))
         : null;
       combined.push({
         ...instruction,

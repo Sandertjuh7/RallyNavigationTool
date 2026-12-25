@@ -7,17 +7,45 @@ type MarkerTulip = {
   turnAngle: number;
 };
 
-type RoundaboutTulip = { kind: 'roundabout'; turnAngle: number };
+type RoundaboutTopology = {
+  ring: [number, number][];
+  arms: { ringIndex: number; points: [number, number][] }[];
+  entryArm: number;
+  exitArm: number;
+};
+
+type RoundaboutTulip = { kind: 'roundabout'; turnAngle: number; topology?: RoundaboutTopology };
 type UturnTulip = { kind: 'uturn' };
 
 export type Tulip = JunctionTulip | MarkerTulip | RoundaboutTulip | UturnTulip;
+
+function isRoundaboutTopology(value: unknown): value is RoundaboutTopology {
+  if (typeof value !== 'object' || value === null || !('ring' in value) || !Array.isArray(value.ring)) return false;
+  const ring = value.ring;
+  if (ring.length < 4 || !ring.every((point: unknown) => Array.isArray(point) && point.length === 2 &&
+    point.every((coordinate: unknown) => typeof coordinate === 'number' && Number.isFinite(coordinate))) ||
+    !('arms' in value) || !Array.isArray(value.arms)) return false;
+  const arms = value.arms;
+  if (!arms.every((arm: unknown) => typeof arm === 'object' && arm !== null &&
+    'ringIndex' in arm && typeof arm.ringIndex === 'number' && Number.isInteger(arm.ringIndex) &&
+    arm.ringIndex >= 0 && arm.ringIndex < ring.length &&
+    'points' in arm && Array.isArray(arm.points) && arm.points.length === 6 &&
+    arm.points.every((point: unknown) => Array.isArray(point) && point.length === 2 &&
+      point.every((coordinate: unknown) => typeof coordinate === 'number' && Number.isFinite(coordinate)))) ||
+    !('entryArm' in value) || typeof value.entryArm !== 'number' || !Number.isInteger(value.entryArm) ||
+    value.entryArm < 0 || value.entryArm >= arms.length ||
+    !('exitArm' in value) || typeof value.exitArm !== 'number' || !Number.isInteger(value.exitArm) ||
+    value.exitArm < 0 || value.exitArm >= arms.length) return false;
+  return true;
+}
 
 export function isTulip(value: unknown): value is Tulip {
   if (typeof value === 'object' && value !== null && 'kind' in value) {
     if (value.kind === 'uturn') return true;
     if (value.kind === 'roundabout') {
-      return 'turnAngle' in value && typeof value.turnAngle === 'number' &&
-        Number.isFinite(value.turnAngle) && Math.abs(value.turnAngle) <= 150;
+      if (!('turnAngle' in value) || typeof value.turnAngle !== 'number' ||
+        !Number.isFinite(value.turnAngle) || Math.abs(value.turnAngle) > 150) return false;
+      return !('topology' in value) || isRoundaboutTopology(value.topology);
     }
     return value.kind === 'marker' && 'marker' in value &&
       (value.marker === 'start' || value.marker === 'checkpoint' || value.marker === 'finish') &&
@@ -92,6 +120,7 @@ function UturnDiagram() {
 }
 
 function RoundaboutDiagram({ tulip }: { tulip: RoundaboutTulip }) {
+  if (tulip.topology) return <MappedRoundaboutDiagram tulip={tulip} topology={tulip.topology} />;
   const angle = tulip.turnAngle * Math.PI / 180;
   const dx = Math.sin(angle);
   const dy = -Math.cos(angle);
@@ -109,6 +138,53 @@ function RoundaboutDiagram({ tulip }: { tulip: RoundaboutTulip }) {
         <circle cx="50" cy="85" r="4" />
         <polygon points={`${end.x},${end.y} ${left.x},${left.y} ${right.x},${right.y}`} />
       </g>
+    </svg>
+  );
+}
+
+function MappedRoundaboutDiagram({ tulip, topology }: { tulip: RoundaboutTulip; topology: RoundaboutTopology }) {
+  const coordinates = [...topology.ring, ...topology.arms.flatMap((arm) => arm.points)];
+  const entryArm = topology.arms[topology.entryArm];
+  const ringEntry = topology.ring[0];
+  const start = entryArm.points[entryArm.points.length - 1];
+  const next = entryArm.points[entryArm.points.length - 2];
+  const approachAngle = Math.atan2(next[1] - start[1], next[0] - start[0]);
+  const rotation = -Math.PI / 2 - approachAngle;
+  const cosine = Math.cos(rotation);
+  const sine = Math.sin(rotation);
+  const rotated = coordinates.map(([x, y]) => [
+    (x - start[0]) * cosine - (y - start[1]) * sine,
+    (x - start[0]) * sine + (y - start[1]) * cosine,
+  ] as [number, number]);
+  const minX = Math.min(...rotated.map(([x]) => x));
+  const maxX = Math.max(...rotated.map(([x]) => x));
+  const minY = Math.min(...rotated.map(([, y]) => y));
+  const maxY = Math.max(...rotated.map(([, y]) => y));
+  const scale = Math.min(80 / Math.max(maxX - minX, 1), 80 / Math.max(maxY - minY, 1),
+    minY < 0 ? 70 / -minY : Infinity);
+  const startY = Math.max(10 - minY * scale, Math.min(80, 90 - maxY * scale));
+  let coordinateIndex = 0;
+  const project = ([x, y]: [number, number]) => {
+    const [rotatedX, rotatedY] = rotated[coordinateIndex++];
+    return [50 + rotatedX * scale, startY + rotatedY * scale] as [number, number];
+  };
+  const ring = topology.ring.map(project);
+  const arms = topology.arms.map((arm) => arm.points.map(project));
+  const end = arms[topology.exitArm].at(-1)!;
+  const previous = arms[topology.exitArm].at(-2)!;
+  const angle = Math.atan2(end[1] - previous[1], end[0] - previous[0]);
+  const left = [end[0] - 8 * Math.cos(angle - 0.45), end[1] - 8 * Math.sin(angle - 0.45)];
+  const right = [end[0] - 8 * Math.cos(angle + 0.45), end[1] - 8 * Math.sin(angle + 0.45)];
+  return (
+    <svg className="tulip-diagram roundabout-preview" viewBox="0 0 100 100" role="img"
+      aria-label={`Experimental roundabout diagram with ${arms.length} connected road arms. Enter from the dot and follow the route arrow; verify on the map.`}>
+      <polyline className="roundabout-ring" points={[...ring, ring[0]].map(([x, y]) => `${x},${y}`).join(' ')} />
+      {arms.map((arm, index) => (
+        <polyline key={index} points={[ring[topology.arms[index].ringIndex], ...arm]
+          .map(([x, y]) => `${x},${y}`).join(' ')} />
+      ))}
+      <circle cx={50} cy={startY} r="4" />
+      <polygon points={`${end[0]},${end[1]} ${left[0]},${left[1]} ${right[0]},${right[1]}`} />
     </svg>
   );
 }

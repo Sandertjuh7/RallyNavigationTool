@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { matchOsmArms, routeArm } from './roadGeometry.js';
+import { matchOsmArms, roundaboutTopology, routeArm } from './roadGeometry.js';
 import { generateInstructions } from './instructions.js';
 
 const origin: [number, number] = [5, 52];
@@ -66,6 +66,71 @@ test('does not guess at another junction or continue through a branch', () => {
     { nodes: [20, 23], geometry: [point(2, 2), point(-20, 4)] },
   ];
   assert.ok(matchOsmArms(origin, tulip, [...ways, ...nearbyJunction]).every((arm) => arm === null));
+});
+
+test('builds a roundabout ring with skipped exits and matches selected entry and exit', () => {
+  const center: [number, number] = [5, 52];
+  const ringPoints = Array.from({ length: 8 }, (_, index) => {
+    const angle = index * Math.PI / 4;
+    return [
+      center[0] + Math.sin(angle) * 15 / (111320 * Math.cos(center[1] * Math.PI / 180)),
+      center[1] + Math.cos(angle) * 15 / 111320,
+    ] as [number, number];
+  });
+  const ringNodes = ringPoints.map((_, index) => 100 + index);
+  const entryBearing = (Math.atan2(
+    (ringPoints[1][0] - ringPoints[0][0]) * Math.cos(center[1] * Math.PI / 180),
+    ringPoints[1][1] - ringPoints[0][1],
+  ) * 180 / Math.PI + 360) % 360;
+  const ways: {
+    id: number;
+    nodes: number[];
+    geometry: [number, number][];
+    tags?: Record<string, unknown>;
+  }[] = [{
+    id: 1, nodes: [...ringNodes, ringNodes[0]], geometry: [...ringPoints, ringPoints[0]],
+    tags: { junction: 'roundabout', highway: 'residential' },
+  }];
+  const addExit = (index: number, outwardBearing: number) => {
+    const origin = ringPoints[index];
+    const coords = [origin];
+    for (const metres of [10, 20, 30]) {
+      const angle = outwardBearing * Math.PI / 180;
+      coords.push([
+        origin[0] + Math.sin(angle) * metres / (111320 * Math.cos(origin[1] * Math.PI / 180)),
+        origin[1] + Math.cos(angle) * metres / 111320,
+      ]);
+    }
+    ways.push({ id: 10 + index, nodes: [ringNodes[index], 200 + index], geometry: [origin, coords[1]], tags: { highway: 'residential' } });
+    ways.push({ id: 20 + index, nodes: [200 + index, 300 + index, 400 + index], geometry: coords.slice(1) });
+  };
+  addExit(0, (entryBearing + 180) % 360);
+  addExit(2, 45);
+  addExit(3, 135);
+  addExit(5, 270);
+  const shortOrigin = ringPoints[6];
+  const shortBearing = 200;
+  const shortEnd: [number, number] = [
+    shortOrigin[0] + Math.sin(shortBearing * Math.PI / 180) * 12 /
+      (111320 * Math.cos(center[1] * Math.PI / 180)),
+    shortOrigin[1] + Math.cos(shortBearing * Math.PI / 180) * 12 / 111320,
+  ];
+  ways.push({ id: 16, nodes: [ringNodes[6], 506], geometry: [shortOrigin, shortEnd], tags: { highway: 'residential' } });
+  const exitBearing = 135;
+  const topology = roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing, ways,
+    ringPoints.slice(0, 4));
+  assert.ok(topology);
+  assert.equal(topology.ring.length, 8);
+  assert.equal(topology.arms.length, 5);
+  assert.equal(topology.arms[topology.entryArm].ringIndex, 0);
+  assert.equal(topology.arms[topology.exitArm].ringIndex, 3);
+  assert.ok(topology.arms.some((arm) => arm.ringIndex === 2));
+  assert.ok(topology.arms.some((arm) => arm.ringIndex === 5));
+  const shortArm = topology.arms.find((arm) => arm.ringIndex === 6);
+  assert.ok(shortArm);
+  assert.ok(Math.abs(Math.hypot(shortArm.points[5][0] - shortArm.points[0][0],
+    shortArm.points[5][1] - shortArm.points[0][1]) - 10) < 0.01);
+  assert.ok(topology.arms.every((arm) => arm.points.length === 6));
 });
 
 test('uses the preceding and current OSRM step for selected arms', () => {

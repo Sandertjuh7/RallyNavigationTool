@@ -29,8 +29,8 @@ from OSRM; Overpass can fill missing selected arms too. Remaining junctions
 beyond the lookup limit may still use OSRM geometry, with other arms straight.
 Traffic restrictions are not depicted. OSRM and Overpass can use different
 versions of OSM data, so even matched geometry is not guaranteed correct.
-Roundabouts, markers and U-turns retain their schematic shapes, with the dot
-low and horizontally centred and the initial approach pointing upward.
+Markers and U-turns retain their schematic shapes, with the dot low and
+horizontally centred and the initial approach pointing upward.
 
 ## What is supported
 
@@ -58,17 +58,18 @@ requires careful thresholds and validation so ordinary bends are not mislabeled.
 
 When OSRM provides consecutive roundabout or rotary entry and exit instructions,
 the API combines them into one situation, including exit numbers such as 6.
-If both travel bearings are valid, the roundabout distance is positive, and
-the normalized difference is at most 150 degrees, the API returns
-`{"kind":"roundabout","turnAngle":90}` (the value is an example).
-The frontend draws a circle with an entry and an approximate exit arrow, and
-explicitly marks it incomplete. `warning` is true on these previews.
-The positions are schematic and based on travel-bearing difference, **not**
-measured attachment points. Other arms are omitted, so it does not depict the
-complete junction and must not be used to count exits. Missing bearings,
-zero-length traversal, near-U-turn directions, and unmatched entry/exit steps
-leave the direction cell empty with a warning. A separate road-data integration
-to verify and render all arms is not implemented.
+It queries nearby OSM ways and attempts to find a single closed roundabout
+ring, then matches the selected entry and exit roads by location and bearing.
+For a unique, connected ring and unambiguous entry/exit match, the diagram
+shows the mapped ring and every connected road arm found, including exits to
+skip, including short stubs where the road data ends before the full sample
+distance. The selected entry is marked with the dot and the chosen exit with
+the arrow. The ring direction uses the OSRM roundabout-step geometry when
+available. This is still experimental; check that each connection corresponds
+to a real exit. If the
+ring is missing, split ambiguously, not closed, or selected roads cannot be
+matched, the diagram falls back to the older incomplete entry/exit schematic
+with a reason. The complete mapped preview also retains a warning.
 
 Start and finish receive a simple route arrow and a checkered flag when the
 corresponding OSRM departure or arrival bearing is available. The arrow is
@@ -124,7 +125,8 @@ fixing it may reveal another issue.
 - `api/src/tulip.ts` validates and extracts the first OSRM intersection from
   each supported maneuver. `api/src/instructions.ts` attaches the result and
   sampled OSRM step geometry to its instruction. `api/src/roadGeometry.ts`
-  fetches and matches Overpass ways for missing arms.
+  fetches and matches Overpass ways for missing arms and builds roundabout
+  ring/exit topology when the OSM data contains a unique closed ring.
 - `frontend/src/tulipGeometry.ts` turns sampled arm geometry into invisible
   points and paths, or uses a straight bearing-only path when geometry is
   unavailable. It places the incoming dot horizontally centred near the
@@ -145,8 +147,8 @@ OSRM's processed road graph, routing profile, data age, and representation
 can omit or simplify real-world or OSM features. Even a structurally valid
 intersection is not proof of completeness or legal access; the API cannot
 detect every such case. Junctions between OSRM instruction steps are not
-separately added to the roadbook. Complete roundabout geometry and comprehensive
-junction matching need further design.
+separately added to the roadbook. Roundabout arms not represented by OSM ways
+near the query locations will not appear in the full-context diagram.
 
 ## Testing and evolution
 

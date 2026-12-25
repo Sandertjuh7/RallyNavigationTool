@@ -81,14 +81,20 @@ test('combines roundabout entry and exit, preserving distance to the next instru
 });
 
 test('produces a marked incomplete roundabout preview using paired travel bearings', () => {
+  const routeGeometry = [[5, 52], [5.0001, 52.0001], [5.0002, 52.0002]];
   const result = generateInstructions([{ steps: [
     step('depart', 100),
-    step('roundabout', 150, { exit: 6, bearing_before: 350 }),
+    { ...step('roundabout', 150, { exit: 6, bearing_before: 350 }),
+      geometry: { type: 'LineString', coordinates: routeGeometry } },
     step('exit roundabout', 250, { bearing_after: 80 }),
     step('arrive', 0),
   ] }], 2);
   assert.equal(result?.length, 3);
-  assert.deepEqual(result?.[1].tulip, { kind: 'roundabout', turnAngle: 90 });
+  assert.deepEqual(result?.[1].tulip, {
+    kind: 'roundabout', turnAngle: 90,
+    entryLocation: [5, 52], exitLocation: [5, 52], bearingBefore: 350, bearingAfter: 80,
+    routeGeometry,
+  });
   assert.equal(result?.[1].warning, true);
   assert.match(result?.[1].diagramReason ?? '', /Incomplete schematic/);
   assert.match(result?.[1].text ?? '', /exit 6/);
