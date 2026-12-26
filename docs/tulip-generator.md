@@ -43,10 +43,12 @@ matched reliably, no diagram is shown and the reason is reported. The
 roundabout is shown as a circle with straight radial arms at the approximate
 positions where mapped roads connect; it is not to scale and does not depict
 road curvature. Roads sharing a connection may be spread apart slightly for
-legibility. Where opposite one-way carriageways have a matching road name or
-reference, nearby connections, and either parallel geometry or a uniquely
-matched shared node within 80 metres of each connection, they may be
-represented by one schematic line; uncertain pairs remain separate.
+legibility. Opposite one-way carriageways with the same road name or reference
+and nearby connections may be paired when their geometry is parallel or they
+rejoin within 80 metres. If one direction is untagged, pairing additionally
+requires both parallel geometry and a shared node. Tracing follows matching
+roads through crossings with cycle paths, but stops at ambiguous road
+branches. Uncertain pairs remain separate; verify the result on the map.
 Nearby lines may represent separate roads or unmerged carriageways.
 
 ## Response and limits

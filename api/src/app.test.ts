@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
 import { after, before, test } from 'node:test';
@@ -207,6 +208,48 @@ test('returns a full roundabout ring and all matched exit roads from OSM', async
   assert.equal(missingOverpass.status, 200);
   assert.equal(fallback.instructions[1].tulip, null);
   assert.match(fallback.instructions[1].diagramReason, /Overpass/);
+  upstreamBody = validRoute;
+});
+
+test('returns four paired roads for the supplied Oosteind route', async () => {
+  const data = JSON.parse(readFileSync(new URL('../src/fixtures/oosteind.json', import.meta.url), 'utf8')) as {
+    features: { id: string; tags: Record<string, unknown>; coordinates: [number, number][] }[];
+  };
+  const ids = new Map<string, number>();
+  const node = (point: [number, number]) => {
+    const key = point.join(',');
+    if (!ids.has(key)) ids.set(key, ids.size + 1);
+    return ids.get(key)!;
+  };
+  overpassBody = { elements: data.features.map((feature) => ({
+    type: 'way', id: Number(feature.id.split('/')[1]), tags: feature.tags,
+    nodes: feature.coordinates.map(node),
+    geometry: feature.coordinates.map(([lon, lat]) => ({ lon, lat })),
+  })) };
+  const entry = [5.33941, 51.593177], exit = [5.339577, 51.593201];
+  const arc = data.features.find((feature) => feature.id === 'way/7174636')!.coordinates;
+  upstreamBody = { code: 'Ok', routes: [{
+    geometry: { type: 'LineString', coordinates: [entry, exit] }, distance: 176.4, duration: 30,
+    legs: [{ steps: [
+      { distance: 41.5, maneuver: { type: 'depart', location: entry, bearing_after: 56 } },
+      { distance: 100, name: 'Schijndelseweg', maneuver: {
+        type: 'roundabout', location: entry, exit: 1, bearing_before: 56,
+      }, geometry: { type: 'LineString', coordinates: arc } },
+      { distance: 34.9, maneuver: { type: 'exit roundabout', location: exit, bearing_after: 97 } },
+      { distance: 0, maneuver: { type: 'arrive', location: exit, bearing_before: 97 } },
+    ] }],
+  }] };
+  const response = await request({ waypoints: points });
+  const body = await response.json() as { instructions: { tulip: {
+    topology: { arms: unknown[]; pairedArms: [number, number][]; entryArm: number; exitArm: number };
+  } }[] };
+  assert.equal(response.status, 200);
+  const topology = body.instructions[1].tulip.topology;
+  assert.equal(topology.arms.length, 8);
+  assert.equal(topology.pairedArms.length, 4);
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.entryArm)));
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.exitArm)));
+  overpassBody = { elements: [] };
   upstreamBody = validRoute;
 });
 

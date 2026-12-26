@@ -273,7 +273,7 @@ export function roundaboutTopology(
 
   const arms: RoundaboutTopology['arms'] = [];
   const armWays: { name?: string; ref?: string; flow: number }[] = [];
-  const armPaths: Map<number, number>[] = [];
+  const armPaths: { nodes: Set<number>; points: Coordinate[] }[] = [];
   for (const [ringIndex, node] of orderedRing.entries()) {
     for (const neighbor of allNeighbors.get(node) ?? []) {
       if (component.has(neighbor)) continue;
@@ -311,8 +311,24 @@ export function roundaboutTopology(
         const ref = typeof way.tags?.ref === 'string' ? way.tags.ref.trim().toLowerCase() : undefined;
         return [{ name, ref, flow: direction * (start === node ? 1 : -1) }];
       }));
-      armWays.push(edges.length === 1 ? edges[0] : { flow: 0 });
-      const path = new Map<number, number>();
+      const identity: { name?: string; ref?: string; flow: number } = edges.length === 1 ? edges[0] : { flow: 0 };
+      armWays.push(identity);
+      const roadNeighbors = new Map<number, Set<number>>();
+      for (const way of ways) {
+        if (ringIds.has(way.id!) || ['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway'].includes(String(way.tags?.highway))) continue;
+        const name = typeof way.tags?.name === 'string' ? way.tags.name.trim().toLowerCase() : undefined;
+        const ref = typeof way.tags?.ref === 'string' ? way.tags.ref.trim().toLowerCase() : undefined;
+        if (!((identity.name && identity.name === name) || (identity.ref && identity.ref === ref))) continue;
+        for (let i = 1; i < way.nodes.length; i++) {
+          const a = way.nodes[i - 1], b = way.nodes[i];
+          if (!roadNeighbors.has(a)) roadNeighbors.set(a, new Set());
+          if (!roadNeighbors.has(b)) roadNeighbors.set(b, new Set());
+          roadNeighbors.get(a)!.add(b);
+          roadNeighbors.get(b)!.add(a);
+        }
+      }
+      const path = new Set<number>();
+      const pathPoints = [locations.get(node)!];
       const seen = new Set([node]);
       let prior = node;
       let next = neighbor;
@@ -321,13 +337,14 @@ export function roundaboutTopology(
         travelled += Math.hypot(...offset(locations.get(prior)!, locations.get(next)!));
         if (travelled > 80) break;
         seen.add(next);
-        path.set(next, travelled);
-        const onward = [...(allNeighbors.get(next) ?? [])].filter((id) => id !== prior);
+        path.add(next);
+        pathPoints.push(locations.get(next)!);
+        const onward = [...(roadNeighbors.get(next) ?? [])].filter((id) => id !== prior);
         if (onward.length !== 1) break;
         prior = next;
         next = onward[0];
       }
-      armPaths.push(path);
+      armPaths.push({ nodes: path, points: pathPoints });
     }
   }
   const matchingArmIndex = (ringIndex: number, target: number): number => {
@@ -354,19 +371,26 @@ export function roundaboutTopology(
       (index === selectedExit && otherIndex === selectedEntry)) return [];
     const first = armWays[index];
     const second = armWays[otherIndex];
-    if (!first.flow || first.flow !== -second.flow ||
-      !((first.name && first.name === second.name) || (first.ref && first.ref === second.ref))) return [];
+    if (!((first.name && first.name === second.name) || (first.ref && first.ref === second.ref))) return [];
     const start = offset(entry, locations.get(orderedRing[arm.ringIndex])!);
     const otherStart = offset(entry, locations.get(orderedRing[other.ringIndex])!);
-    const end = arm.points[arm.points.length - 1];
-    const otherEnd = other.points[other.points.length - 1];
+    const sampled = sampleArm(locations.get(orderedRing[arm.ringIndex])!, armPaths[index].points,
+      bearing(locations.get(orderedRing[arm.ringIndex])!, armPaths[index].points[1] ?? locations.get(orderedRing[arm.ringIndex])!),
+      'openstreetmap');
+    const otherSampled = sampleArm(locations.get(orderedRing[other.ringIndex])!, armPaths[otherIndex].points,
+      bearing(locations.get(orderedRing[other.ringIndex])!, armPaths[otherIndex].points[1] ?? locations.get(orderedRing[other.ringIndex])!),
+      'openstreetmap');
+    const end: Coordinate = sampled ? [start[0] + sampled.points[5][0], start[1] + sampled.points[5][1]] : arm.points.at(-1)!;
+    const otherEnd: Coordinate = otherSampled ? [otherStart[0] + otherSampled.points[5][0], otherStart[1] + otherSampled.points[5][1]] : other.points.at(-1)!;
     const direction = (point: Coordinate, origin: Coordinate) =>
       (Math.atan2(point[0] - origin[0], point[1] - origin[1]) * 180 / Math.PI + 360) % 360;
     const sharedRoad = distance(start, otherStart) <= 25 &&
-      [...armPaths[index].keys()].some((node) => armPaths[otherIndex].has(node));
+      [...armPaths[index].nodes].some((node) => armPaths[otherIndex].nodes.has(node));
     const parallel = distance(start, otherStart) <= 25 && distance(end, otherEnd) <= 15 &&
       difference(direction(end, start), direction(otherEnd, otherStart)) <= 20;
-    return sharedRoad || parallel ? [otherIndex] : [];
+    const oppositeOneWay = first.flow !== 0 && first.flow === -second.flow;
+    const oneDirectionUnknown = (first.flow === 0) !== (second.flow === 0);
+    return (oppositeOneWay && (sharedRoad || parallel)) || (oneDirectionUnknown && sharedRoad && parallel) ? [otherIndex] : [];
   }));
   const pairedArms: [number, number][] = [];
   possiblePairs.forEach((matches, index) => {

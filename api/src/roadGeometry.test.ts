@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { matchOsmArms, overpassJunction, roundaboutTopology, routeArm } from './roadGeometry.js';
 import { generateInstructions } from './instructions.js';
@@ -250,6 +251,44 @@ test('pairs named one-way arms that rejoin beyond the short geometry sample', ()
   const ambiguous = get();
   assert.ok(ambiguous);
   assert.ok(!ambiguous.pairedArms?.some((pair) => pair.includes(ambiguous.exitArm)));
+});
+
+test('groups the four Oosteind roads despite crossings with cycle paths', () => {
+  const data = JSON.parse(readFileSync(new URL('../src/fixtures/oosteind.json', import.meta.url), 'utf8')) as {
+    features: { id: string; tags: Record<string, unknown>; coordinates: [number, number][] }[];
+  };
+  const nodes = new Map<string, number>();
+  const node = (point: [number, number]) => {
+    const key = point.join(',');
+    if (!nodes.has(key)) nodes.set(key, nodes.size + 1);
+    return nodes.get(key)!;
+  };
+  const ways = data.features.map((feature) => ({
+    id: Number(feature.id.split('/')[1]), tags: feature.tags,
+    geometry: feature.coordinates, nodes: feature.coordinates.map(node),
+  }));
+  const route = ways.find((way) => way.id === 7174636)!.geometry;
+  const topology = roundaboutTopology([5.33941, 51.593177], [5.339577, 51.593201], 56, 97, ways, route);
+  assert.ok(topology);
+  assert.equal(topology.arms.length, 8);
+  assert.equal(topology.pairedArms?.length, 4);
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.entryArm)));
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.exitArm)));
+  const heading = (a: [number, number], b: [number, number]) =>
+    (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360;
+  const fromNorth: [number, number] = [5.3394906, 51.5934053];
+  const routeFromNorth: [number, number][] = [fromNorth, [5.3394413, 51.5934071],
+    [5.33927, 51.5933115], [5.3392873, 51.5932376], [5.3394102, 51.5931769], [5.339577, 51.5932013]];
+  const alternate = roundaboutTopology(fromNorth, [5.339577, 51.5932013],
+    heading([5.3395486, 51.5934359], fromNorth), 97, ways, routeFromNorth);
+  assert.ok(alternate);
+  assert.equal(alternate.pairedArms?.length, 4);
+  const approach = ways.find((way) => way.id === 401857445)!;
+  approach.tags.oneway = undefined;
+  const uncertain = roundaboutTopology([5.33941, 51.593177], [5.339577, 51.593201], 56, 97, ways, route);
+  assert.ok(uncertain);
+  assert.equal(uncertain.pairedArms?.length, 3);
+  assert.ok(!uncertain.pairedArms?.some((pair) => pair.includes(uncertain.entryArm)));
 });
 
 test('does not use OSRM step shapes for selected arms', () => {
