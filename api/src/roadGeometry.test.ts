@@ -291,6 +291,33 @@ test('groups the four Oosteind roads despite crossings with cycle paths', () => 
   assert.ok(!uncertain.pairedArms?.some((pair) => pair.includes(uncertain.entryArm)));
 });
 
+test('matches De Goor carriageways with sparse long segments and keeps the selected exit', () => {
+  const data = JSON.parse(readFileSync(new URL('../src/fixtures/de-goor.json', import.meta.url), 'utf8')) as {
+    features: { id: string; tags: Record<string, unknown>; coordinates: [number, number][] }[];
+  };
+  const nodes = new Map<string, number>();
+  const node = (point: [number, number]) => {
+    const key = point.join(',');
+    if (!nodes.has(key)) nodes.set(key, nodes.size + 1);
+    return nodes.get(key)!;
+  };
+  const ways = data.features.map((feature) => ({
+    id: Number(feature.id.split('/')[1]), tags: feature.tags,
+    geometry: feature.coordinates, nodes: feature.coordinates.map(node),
+  }));
+  const route = ways.find((way) => way.id === 406244206)!.geometry;
+  const get = () => roundaboutTopology([5.340187, 51.575918], [5.340467, 51.575739], 149, 146, ways, route);
+  const topology = get();
+  assert.ok(topology);
+  assert.equal(topology.arms.length, 7);
+  assert.equal(topology.pairedArms?.length, 3);
+  assert.equal(topology.arms.length - topology.pairedArms.length, 4);
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.entryArm)));
+  assert.ok(!topology.pairedArms.some((pair) => pair.includes(topology.exitArm)));
+  ways.find((way) => way.id === 7174893)!.tags.name = 'Different road';
+  assert.equal(get()?.pairedArms?.length, 2);
+});
+
 test('does not use OSRM step shapes for selected arms', () => {
   const result = generateInstructions([{ steps: [
     { distance: 30, maneuver: { type: 'depart', location: south.at(-1), bearing_after: 0 },

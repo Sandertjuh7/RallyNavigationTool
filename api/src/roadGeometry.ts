@@ -334,8 +334,15 @@ export function roundaboutTopology(
       let next = neighbor;
       let travelled = 0;
       while (!seen.has(next) && !component.has(next) && seen.size <= 256) {
-        travelled += Math.hypot(...offset(locations.get(prior)!, locations.get(next)!));
-        if (travelled > 80) break;
+        const from = locations.get(prior)!;
+        const to = locations.get(next)!;
+        const length = Math.hypot(...offset(from, to));
+        if (travelled + length > 80) {
+          const fraction = (80 - travelled) / length;
+          pathPoints.push([from[0] + (to[0] - from[0]) * fraction, from[1] + (to[1] - from[1]) * fraction]);
+          break;
+        }
+        travelled += length;
         seen.add(next);
         path.add(next);
         pathPoints.push(locations.get(next)!);

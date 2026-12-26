@@ -48,7 +48,9 @@ and nearby connections may be paired when their geometry is parallel or they
 rejoin within 80 metres. If one direction is untagged, pairing additionally
 requires both parallel geometry and a shared node. Tracing follows matching
 roads through crossings with cycle paths, but stops at ambiguous road
-branches. Uncertain pairs remain separate; verify the result on the map.
+branches. A long mapped segment is sampled up to the 80-metre limit; its
+far endpoint is not assumed to be reachable within that limit. Uncertain
+pairs remain separate; verify the result on the map.
 Nearby lines may represent separate roads or unmerged carriageways.
 
 ## Response and limits

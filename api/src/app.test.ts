@@ -253,6 +253,48 @@ test('returns four paired roads for the supplied Oosteind route', async () => {
   upstreamBody = validRoute;
 });
 
+test('returns four roads for the supplied De Goor roundabout route', async () => {
+  const data = JSON.parse(readFileSync(new URL('../src/fixtures/de-goor.json', import.meta.url), 'utf8')) as {
+    features: { id: string; tags: Record<string, unknown>; coordinates: [number, number][] }[];
+  };
+  const ids = new Map<string, number>();
+  const node = (point: [number, number]) => {
+    const key = point.join(',');
+    if (!ids.has(key)) ids.set(key, ids.size + 1);
+    return ids.get(key)!;
+  };
+  overpassBody = { elements: data.features.map((feature) => ({
+    type: 'way', id: Number(feature.id.split('/')[1]), tags: feature.tags,
+    nodes: feature.coordinates.map(node),
+    geometry: feature.coordinates.map(([lon, lat]) => ({ lon, lat })),
+  })) };
+  const entry = [5.340187, 51.575918], exit = [5.340467, 51.575739];
+  const arc = data.features.find((feature) => feature.id === 'way/406244206')!.coordinates;
+  upstreamBody = { code: 'Ok', routes: [{
+    geometry: { type: 'LineString', coordinates: [entry, exit] }, distance: 300, duration: 30,
+    legs: [{ steps: [
+      { distance: 50, maneuver: { type: 'depart', location: entry, bearing_after: 149 } },
+      { distance: 200, name: 'Eindhovenseweg', maneuver: {
+        type: 'roundabout', location: entry, exit: 2, bearing_before: 149,
+      }, geometry: { type: 'LineString', coordinates: arc } },
+      { distance: 50, maneuver: { type: 'exit roundabout', location: exit, bearing_after: 146 } },
+      { distance: 0, maneuver: { type: 'arrive', location: exit, bearing_before: 146 } },
+    ] }],
+  }] };
+  const response = await request({ waypoints: points });
+  const body = await response.json() as { instructions: { tulip: {
+    topology: { arms: unknown[]; pairedArms: [number, number][]; entryArm: number; exitArm: number };
+  } }[] };
+  assert.equal(response.status, 200);
+  const topology = body.instructions[1].tulip.topology;
+  assert.equal(topology.arms.length, 7);
+  assert.equal(topology.pairedArms.length, 3);
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.entryArm)));
+  assert.ok(!topology.pairedArms.some((pair) => pair.includes(topology.exitArm)));
+  overpassBody = { elements: [] };
+  upstreamBody = validRoute;
+});
+
 test('rejects invalid coordinates and waypoint counts without contacting OSRM', async () => {
   upstreamPath = '';
   for (const waypoints of [[], [points[0]], Array(51).fill(points[0]), [points[0], { latitude: 91, longitude: 1 }], [points[0], { latitude: '52', longitude: 1 }]]) {
