@@ -63,11 +63,23 @@ export function mappedRoundaboutGeometry(topology: RoundaboutTopology): {
     if (partner === undefined) {
       arms.push(path);
     } else {
-      const x = path[0][0] + paths[partner][0][0];
-      const y = path[0][1] + paths[partner][0][1];
+      const direction = (armIndex: number): [number, number] | null => {
+        const arm = topology.arms[armIndex];
+        const origin = topology.ring[arm.ringIndex];
+        const end = arm.points.at(-1)!;
+        const dx = end[0] - origin[0], dy = end[1] - origin[1];
+        const length = Math.hypot(dx, dy);
+        const radial = paths[armIndex][0];
+        if (length < 8 || dx * radial[0] + dy * radial[1] <= 0) return null;
+        return [dx / length, dy / length];
+      };
+      const first = direction(index), second = direction(partner);
+      const aligned = first && second && first[0] * second[0] + first[1] * second[1] >= Math.SQRT1_2;
+      const x = aligned ? first[0] + second[0] : path[0][0] + paths[partner][0][0];
+      const y = aligned ? first[1] + second[1] : path[0][1] + paths[partner][0][1];
       const length = Math.hypot(x, y);
-      const direction = length > 0.01 ? [x / length, y / length] : [path[0][0] / 14, path[0][1] / 14];
-      arms.push([[direction[0] * 14, direction[1] * 14], [direction[0] * 31, direction[1] * 31]]);
+      const middle = length > 0.01 ? [x / length, y / length] : [path[0][0] / 14, path[0][1] / 14];
+      arms.push([[middle[0] * 14, middle[1] * 14], [middle[0] * 31, middle[1] * 31]]);
     }
   });
   const grouped = new Set<number>();

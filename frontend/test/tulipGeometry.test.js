@@ -34,7 +34,69 @@ test('paired carriageways become one line without losing the entry or exit', () 
   assert.equal(geometry.entryArm, 0);
   assert.equal(geometry.exitArm, 1);
   near(Math.hypot(...geometry.arms[0][0]), 14);
-  assert.ok(geometry.arms[0][0][0] > 0);
+  near(geometry.arms[0][0][0], 0);
+  near(geometry.arms[0][0][1], -14);
+});
+
+test('paired roads use their outer mapped direction so opposite roads look straight', () => {
+  const ring = [[-4, -9], [3, -10], [4, 9], [-3, 10], [10, 0], [-10, 0]];
+  const arm = (ringIndex, dx, dy) => ({
+    ringIndex, points: Array.from({ length: 6 }, (_, index) =>
+      [ring[ringIndex][0] + dx * (index + 1), ring[ringIndex][1] + dy * (index + 1)]),
+  });
+  const geometry = mappedRoundaboutGeometry({
+    ring, arms: [
+      arm(0, 0, -4), arm(1, 0, -4), arm(2, 0, 4), arm(3, 0, 4),
+      arm(4, 4, 0), arm(5, -4, 0),
+    ],
+    pairedArms: [[0, 1], [2, 3]], entryArm: 1, exitArm: 3,
+  });
+  assert.equal(geometry.arms.length, 4);
+  assert.equal(geometry.entryArm, 0);
+  assert.equal(geometry.exitArm, 1);
+  near(geometry.arms[0][0][0], 0);
+  near(geometry.arms[1][0][0], 0);
+  near(geometry.arms[0][0][1], -14);
+  near(geometry.arms[1][0][1], 14);
+  const entry = geometry.arms[geometry.entryArm];
+  const projected = roundaboutProjection([...geometry.ring, ...geometry.arms.flat()], entry[1], entry[0], 1);
+  const exitEnd = projected.points[64 + geometry.exitArm * 2 + 1];
+  near(exitEnd[0], 50);
+  assert.ok(exitEnd[1] < projected.startY);
+});
+
+test('paired road direction lies between the two outward carriageway directions', () => {
+  const ring = [[-3, -10], [3, -10], [10, 0], [0, 10], [-10, 0]];
+  const arm = (ringIndex, degrees) => ({
+    ringIndex, points: Array.from({ length: 6 }, (_, index) => {
+      const angle = degrees * Math.PI / 180;
+      return [ring[ringIndex][0] + 4 * (index + 1) * Math.sin(angle),
+        ring[ringIndex][1] + 4 * (index + 1) * Math.cos(angle)];
+    }),
+  });
+  const geometry = mappedRoundaboutGeometry({
+    ring, arms: [arm(0, 170), arm(1, 200), arm(2, 90)],
+    pairedArms: [[0, 1]], entryArm: 0, exitArm: 2,
+  });
+  const [x, y] = geometry.arms[0][0];
+  near(x, 14 * Math.sin(185 * Math.PI / 180));
+  near(y, 14 * Math.cos(185 * Math.PI / 180));
+});
+
+test('short or divergent paired geometry retains the connection-based direction', () => {
+  const ring = [[0, -10], [4, -9], [10, 0], [0, 10], [-10, 0]];
+  const makeArm = (ringIndex, dx, dy) => ({
+    ringIndex, points: Array.from({ length: 6 }, (_, index) =>
+      [ring[ringIndex][0] + dx * (index + 1), ring[ringIndex][1] + dy * (index + 1)]),
+  });
+  for (const second of [makeArm(1, 0, -0.5), makeArm(1, 4, -1)]) {
+    const geometry = mappedRoundaboutGeometry({
+      ring, arms: [makeArm(0, 0, -4), second, makeArm(2, 4, 0)],
+      pairedArms: [[0, 1]], entryArm: 0, exitArm: 2,
+    });
+    assert.ok(geometry.arms[0][0][0] > 0);
+    assert.ok(geometry.arms[0][0][1] < 0);
+  }
 });
 
 test('roundabout arms are straight radial lines and shared-node roads stay distinct', () => {
