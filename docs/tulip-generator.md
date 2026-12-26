@@ -31,7 +31,7 @@ until it reaches a branch or 24 metres, and samples each arm into six
 segments. It includes roads connected in Overpass even if OSRM did not
 report them. It matches OSRM bearings to the mapped arms, including the
 selected entry and exit. A road that stops early at a mapped branch or data
-boundary is drawn only as far as the mapped geometry permits, with a warning;
+boundary is drawn only as far as the mapped geometry permits;
 the generator does not guess the continuation. If data is missing, an arm is
 under three metres, a junction or match is ambiguous, or the provider fails,
 the diagram is unavailable and `diagramReason` explains why. No straight
@@ -62,8 +62,8 @@ and a shared node. Tracing follows matching
 roads through crossings with cycle paths, but stops at ambiguous road
 branches. A long mapped segment is sampled up to the 80-metre limit; its
 far endpoint is not assumed to be reachable within that limit. Uncertain
-pairs remain separate. The diagram reason reports short or omitted road arms
-and unpaired one-way roads that could represent carriageways.
+pairs remain separate. The diagram reason reports road arms that could not be
+drawn; short arms and unpaired one-way roads do not produce individual warnings.
 Nearby lines may represent separate roads or unmerged carriageways.
 
 ## Response and limits

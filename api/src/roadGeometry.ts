@@ -174,9 +174,7 @@ export function matchOsmArms(origin: Coordinate, tulip: JunctionTulip, ways: Way
   });
 }
 
-export function overpassJunction(origin: Coordinate, tulip: JunctionTulip, ways: Way[]): {
-  tulip: JunctionTulip; shortArms: number;
-} | null {
+export function overpassJunction(origin: Coordinate, tulip: JunctionTulip, ways: Way[]): JunctionTulip | null {
   const candidates = osmArmCandidates(origin, ways);
   if (!candidates || candidates.length < 2 || candidates.length > 64) return null;
   const bearings = candidates.map(({ bearing }) => Math.round(bearing) % 360);
@@ -196,7 +194,7 @@ export function overpassJunction(origin: Coordinate, tulip: JunctionTulip, ways:
   if (matches.some((match) => match === null) || new Set(matches).size !== matches.length) return null;
   const incoming = matches[tulip.incoming], outgoing = matches[tulip.outgoing];
   if (incoming === null || outgoing === null) return null;
-  return { tulip: { bearings, arms, incoming, outgoing }, shortArms: lengths.filter((length) => length < ARM_LENGTH).length };
+  return { bearings, arms, incoming, outgoing };
 }
 
 function bearing(origin: Coordinate, destination: Coordinate): number {
@@ -291,7 +289,6 @@ export function roundaboutTopology(
   const arms: RoundaboutTopology['arms'] = [];
   const armWays: { name?: string; ref?: string; flow: number }[] = [];
   const armPaths: { nodes: Set<number>; points: Coordinate[] }[] = [];
-  let shortArms = 0;
   let omittedArms = 0;
   for (const [ringIndex, node] of orderedRing.entries()) {
     for (const neighbor of allNeighbors.get(node) ?? []) {
@@ -318,7 +315,6 @@ export function roundaboutTopology(
         omittedArms++;
         continue;
       }
-      if (length < ARM_LENGTH) shortArms++;
       if (arms.length >= 64) return null;
       const base = offset(entry, locations.get(node)!);
       arms.push({
@@ -429,13 +425,7 @@ export function roundaboutTopology(
       pairedArms.push([index, matches[0]]);
     }
   });
-  const paired = new Set(pairedArms.flat());
-  const unpairedOneWay = armWays.some((arm, index) => arm.flow !== 0 && !paired.has(index));
-  const diagramWarnings = [
-    ...(shortArms ? [`${shortArms} road arm(s) stop early at a mapped branch or data boundary.`] : []),
-    ...(omittedArms ? [`${omittedArms} mapped road arm(s) could not be drawn.`] : []),
-    ...(unpairedOneWay ? ['Some one-way roads may be unmerged carriageways.'] : []),
-  ];
+  const diagramWarnings = omittedArms ? [`${omittedArms} mapped road arm(s) could not be drawn.`] : [];
   return {
     ring: orderedRing.map((node) => offset(entry, locations.get(node)!)),
     arms,
@@ -505,10 +495,8 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
         ? 'Overpass road geometry lookup limit reached.'
         : 'Overpass roads could not all be matched reliably to the route intersection.');
     } else {
-      instruction.tulip = mapped.tulip;
-      instruction.diagramReason = mapped.shortArms
-        ? `Experimental Overpass road geometry; ${mapped.shortArms} road arm(s) stop early at a mapped branch or data boundary. Verify all roads and directions on the map.`
-        : null;
+      instruction.tulip = mapped;
+      instruction.diagramReason = null;
     }
   }
   for (const [index, instruction] of roundabouts.entries()) {

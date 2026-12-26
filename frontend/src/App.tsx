@@ -386,8 +386,6 @@ function App() {
           <form method="dialog"><button className="dialog-close" autoFocus>Close</button></form>
         </div>
         <p>Partial distances are measured from the previous instruction.</p>
-        <p className="roadbook-notice">These instructions and diagrams are computer-generated and may be incorrect.
-          Check the route before use, and always follow real-world road conditions, signs and traffic rules.</p>
         <div className="roadbook-scroll" role="region" aria-label="Route instructions table" tabIndex={0}>
           <table className="roadbook-table">
             <colgroup><col /></colgroup>
@@ -427,6 +425,8 @@ function App() {
             </tbody>
           </table>
         </div>
+        <p className="roadbook-notice">This routebook is computer-generated and may contain mistakes.
+          Check the route and diagrams before driving, and always follow real-world road conditions, signs and traffic rules.</p>
       </dialog>
     </div>
   );

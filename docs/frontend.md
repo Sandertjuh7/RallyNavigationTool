@@ -41,9 +41,10 @@ The development proxy is not a production server configuration.
   an explanation when available, with a generic warning for older API versions.
   On the Overpass-only experiment, intersection and roundabout diagrams use
   mapped Overpass roads; diagrams are unavailable when matching is uncertain.
-  A subdued notice explains that instructions are computer-generated and
-  real-world signs, rules and conditions take precedence. Individual warnings
-  highlight known diagram limitations or missing instructions.
+  A subdued notice below the roadbook explains that instructions are
+  computer-generated and real-world signs, rules and conditions take
+  precedence. Individual warnings highlight known missing diagram information;
+  no warning does not guarantee that a diagram matches the real world.
   U-turn diagrams are unavailable. Roundabouts use a schematic circle and
   straight radial roads; supported opposite carriageways may be shown as one line. These diagrams
   remain experimental, so verify every exit before producing a roadbook.

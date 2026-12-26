@@ -44,10 +44,10 @@ test('includes Overpass-only arms and rejects ambiguous selected routes', () => 
   ];
   const mapped = overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 }, ways);
   assert.ok(mapped);
-  assert.equal(mapped.tulip.arms?.length, 3);
-  assert.ok(mapped.tulip.arms?.every((arm) => arm?.source === 'openstreetmap'));
-  assert.ok(Math.abs(mapped.tulip.bearings[mapped.tulip.incoming] - 180) < 20);
-  assert.ok(mapped.tulip.bearings.some((value) => value === 90));
+  assert.equal(mapped.arms?.length, 3);
+  assert.ok(mapped.arms?.every((arm) => arm?.source === 'openstreetmap'));
+  assert.ok(Math.abs(mapped.bearings[mapped.incoming] - 180) < 20);
+  assert.ok(mapped.bearings.some((value) => value === 90));
   assert.equal(overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 },
     [...ways, { nodes: [1, 11, 12, 13], geometry: north }]), null);
 });
@@ -64,9 +64,8 @@ test('excludes walking and cycling paths from junction arms and road tracing', (
   paths.push({ nodes: [2, 30], geometry: [point(0, 10), point(20, 10)], tags: { highway: 'cycleway' } });
   const result = overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, [...roads, ...paths]);
   assert.ok(result);
-  assert.deepEqual(result.tulip.bearings, [0, 180, 90]);
-  assert.equal(result.shortArms, 0);
-  assert.ok(Math.abs(result.tulip.arms![0]!.points.at(-1)![1] - 24) < 0.01);
+  assert.deepEqual(result.bearings, [0, 180, 90]);
+  assert.ok(Math.abs(result.arms![0]!.points.at(-1)![1] - 24) < 0.01);
   assert.equal(overpassJunction(origin, { bearings: [0, 180, 270], incoming: 1, outgoing: 2 }, [...roads, ...paths]), null);
 });
 
@@ -82,10 +81,9 @@ test('matches left and right routes through Y, T, four-, five- and six-road junc
       bearings.findIndex((angle) => angle > 180)]) {
       const result = overpassJunction(origin, { bearings, incoming, outgoing }, ways);
       assert.ok(result, `bearings ${bearings}, outgoing ${outgoing}`);
-      assert.equal(result.tulip.arms?.length, bearings.length);
-      assert.equal(result.tulip.bearings[result.tulip.incoming], 180);
-      assert.equal(result.tulip.bearings[result.tulip.outgoing], bearings[outgoing]);
-      assert.equal(result.shortArms, 0);
+      assert.equal(result.arms?.length, bearings.length);
+      assert.equal(result.bearings[result.incoming], 180);
+      assert.equal(result.bearings[result.outgoing], bearings[outgoing]);
     }
   }
 });
@@ -100,8 +98,7 @@ test('uses short mapped road arms without inventing their continuation', () => {
   ];
   const result = overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, ways);
   assert.ok(result);
-  assert.equal(result.shortArms, 1);
-  const last = result.tulip.arms?.[result.tulip.incoming]?.points.at(-1);
+  const last = result.arms?.[result.incoming]?.points.at(-1);
   assert.ok(last);
   assert.ok(Math.abs(last[1] + 6) < 0.01);
   const tooShort = ways.map((way) => way.nodes[0] === 1 && way.nodes[1] === 4
@@ -128,7 +125,7 @@ test('samples road arms relative to a nearby mapped junction instead of the OSRM
   ];
   const result = overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, ways);
   assert.ok(result);
-  const firstNorth = result.tulip.arms?.[0]?.points[0];
+  const firstNorth = result.arms?.[0]?.points[0];
   assert.ok(firstNorth);
   assert.ok(Math.abs(firstNorth[0]) < 0.01);
   assert.ok(Math.abs(firstNorth[1] - 4) < 0.01);
@@ -221,7 +218,7 @@ test('builds a roundabout ring with skipped exits and matches selected entry and
   assert.ok(topology);
   assert.equal(topology.ring.length, 8);
   assert.equal(topology.arms.length, 5);
-  assert.match(topology.diagramWarnings.join(' '), /road arm\(s\) stop early/);
+  assert.deepEqual(topology.diagramWarnings, []);
   assert.equal(topology.arms[topology.entryArm].ringIndex, 0);
   assert.equal(topology.arms[topology.exitArm].ringIndex, 3);
   assert.ok(topology.arms.some((arm) => arm.ringIndex === 2));
@@ -286,7 +283,7 @@ test('identifies only unambiguous opposite one-way carriageways as a single road
   assert.equal(topology.pairedArms?.length, 1);
   assert.ok(topology.pairedArms[0].includes(topology.entryArm));
   assert.ok(!topology.pairedArms[0].includes(topology.exitArm));
-  assert.ok(topology.diagramWarnings.some((warning) => /one-way roads/.test(warning)));
+  assert.deepEqual(topology.diagramWarnings, []);
   ways[2].tags.name = 'Different Road';
   assert.equal(get()?.pairedArms, undefined);
   ways[2].tags.name = 'Main Road';
