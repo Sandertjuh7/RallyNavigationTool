@@ -1,0 +1,83 @@
+# Tulip generator
+
+This experiment uses OSRM for routing, maneuver locations, and the selected
+incoming and outgoing directions. It uses OpenStreetMap ways retrieved through
+Overpass for the roads in intersection diagrams. It does not use OSRM road
+shapes, bearing-only fallbacks, or the Combined/OSRM roundabout previews.
+Start, finish, and checkpoint markers remain schematic.
+
+These are experimental diagrams, not verified rallybook instructions. Check
+every diagram and direction on the map before use, particularly when making
+a printed roadbook. Physical roads are not necessarily legal exits; access
+restrictions, lane markings, and signage are not depicted. OSRM and Overpass
+may use different versions of OpenStreetMap.
+
+Ways tagged as cycleways, footways, paths, steps, pedestrian ways or
+bridleways are excluded from junction and roundabout diagrams. This relies on
+OSM tags and does not determine legal vehicle access: restricted physical
+roads can still appear. If a route bearing cannot be matched after filtering,
+the junction diagram remains unavailable rather than guessing.
+
+## Junctions
+
+The API attempts Overpass diagrams for OSRM turns, continues, road-name
+changes, forks, ends of roads, merges, ramps, notifications, and
+`roundabout turn` maneuvers when valid intersection bearings and route
+indices are provided. This does not create instructions for junctions OSRM
+does not report. Unknown maneuvers remain unavailable rather than guessing.
+
+The matcher finds a unique nearby OSM junction, follows each connected road
+until it reaches a branch or 24 metres, and samples each arm into six
+segments. It includes roads connected in Overpass even if OSRM did not
+report them. It matches OSRM bearings to the mapped arms, including the
+selected entry and exit. A road that stops early at a mapped branch or data
+boundary is drawn only as far as the mapped geometry permits;
+the generator does not guess the continuation. If data is missing, an arm is
+under three metres, a junction or match is ambiguous, or the provider fails,
+the diagram is unavailable and `diagramReason` explains why. No straight
+bearing-only arms are substituted.
+OSM data itself may still be incomplete.
+
+U-turns are not yet represented by Overpass diagrams: OSRM can identify the
+same road for entry and return, which cannot safely be shown as two separate
+roads by the current matcher. They remain marked for verification. Hairpin
+bends are not automatically detected.
+
+## Roundabouts
+
+Consecutive OSRM roundabout entry and exit steps are combined. The API uses
+Overpass to reconstruct a closed ring and connected roads, using the OSRM
+route to identify entry, exit, and traversal direction. If these cannot be
+matched reliably, no diagram is shown and the reason is reported. The
+roundabout is shown as a circle with straight radial arms at the approximate
+positions where mapped roads connect; it is not to scale and does not depict
+road curvature. Roads sharing a connection may be spread apart slightly for
+legibility. A paired road is drawn in the average outward direction of its
+mapped carriageways when both have enough aligned geometry; otherwise its
+position is based on their ring connections. Opposite one-way carriageways
+with the same road name or reference and nearby connections may be paired
+when their geometry is parallel or they rejoin within 80 metres. If one
+direction is untagged, pairing additionally requires both parallel geometry
+and a shared node. Tracing follows matching
+roads through crossings with cycle paths, but stops at ambiguous road
+branches. A long mapped segment is sampled up to the 80-metre limit; its
+far endpoint is not assumed to be reachable within that limit. Uncertain
+pairs remain separate. The diagram reason reports road arms that could not be
+drawn; short arms and unpaired one-way roads do not produce individual warnings.
+Nearby lines may represent separate roads or unmerged carriageways.
+
+## Response and limits
+
+For ordinary junctions, `tulip.bearings` contains mapped arm directions,
+`incoming` and `outgoing` are indices into those arms, and each aligned
+`arms` entry contains `source: "openstreetmap"` and six east/north sample
+points. Roundabouts contain `topology`, including a ring, connected arms,
+selected arm indices and optional `pairedArms`. A `null` tulip means the
+diagram is unavailable, not that no junction exists. `diagramReason`
+contains the limitation or failure reason. Markers use `kind: "marker"`.
+
+The API sends up to 40 junction coordinates and up to 40 roundabout entry
+and exit pairs in a bounded Overpass query. See [api.md](api.md) for provider
+configuration, privacy, and service limits. Rebuild and restart the API after
+changing it. Run `npm test` in `api`, and `npm test` plus `npm run build` in
+`frontend` when modifying these diagrams.

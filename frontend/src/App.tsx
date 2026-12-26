@@ -1,13 +1,66 @@
 import { useRef, useState } from 'react';
 import type { FormEvent, PointerEvent } from 'react';
 import { divIcon } from 'leaflet';
-import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, Polyline, TileLayer, useMapEvents } from 'react-leaflet';
+import { isTulip, TulipDiagram } from './TulipDiagram';
+import type { Tulip } from './TulipDiagram';
 
 type Waypoint = {
   id: number;
   latitude: number;
   longitude: number;
 };
+
+type Route = {
+  geometry: { type: 'LineString'; coordinates: [number, number][] };
+  distance: number;
+  duration: number;
+  instructions: Instruction[];
+};
+
+type Instruction = {
+  text: string;
+  type: string;
+  location: [number, number];
+  distanceFromStart: number;
+  distanceToNext: number;
+  warning: boolean;
+  tulip: Tulip | null;
+  diagramReason?: string | null;
+};
+
+function isRoute(value: unknown): value is Route {
+  if (typeof value !== 'object' || value === null || !('geometry' in value) ||
+    !('distance' in value) || !('duration' in value) || !('instructions' in value)) return false;
+  const { geometry, distance, duration, instructions } = value;
+  if (typeof geometry !== 'object' || geometry === null ||
+    !('type' in geometry) || geometry.type !== 'LineString' ||
+    !('coordinates' in geometry) || !Array.isArray(geometry.coordinates) ||
+    geometry.coordinates.length < 2) return false;
+  return geometry.coordinates.every((point: unknown) =>
+    Array.isArray(point) && point.length === 2 &&
+    typeof point[0] === 'number' && Number.isFinite(point[0]) && point[0] >= -180 && point[0] <= 180 &&
+    typeof point[1] === 'number' && Number.isFinite(point[1]) && point[1] >= -90 && point[1] <= 90) &&
+    typeof distance === 'number' && Number.isFinite(distance) && distance >= 0 &&
+    typeof duration === 'number' && Number.isFinite(duration) && duration >= 0 &&
+    Array.isArray(instructions) && instructions.length > 0 && instructions.every((item: unknown) => {
+      if (typeof item !== 'object' || item === null ||
+        !('text' in item) || typeof item.text !== 'string' ||
+        !('type' in item) || typeof item.type !== 'string' ||
+        !('warning' in item) || typeof item.warning !== 'boolean' ||
+        !('tulip' in item) || (item.tulip !== null && !isTulip(item.tulip)) ||
+        ('diagramReason' in item && item.diagramReason !== null && typeof item.diagramReason !== 'string') ||
+        !('distanceFromStart' in item) || typeof item.distanceFromStart !== 'number' ||
+        !Number.isFinite(item.distanceFromStart) || item.distanceFromStart < 0 ||
+        !('distanceToNext' in item) || typeof item.distanceToNext !== 'number' ||
+        !Number.isFinite(item.distanceToNext) || item.distanceToNext < 0 ||
+        !('location' in item) || !Array.isArray(item.location) || item.location.length !== 2) return false;
+      return typeof item.location[0] === 'number' && Number.isFinite(item.location[0]) &&
+        item.location[0] >= -180 && item.location[0] <= 180 &&
+        typeof item.location[1] === 'number' && Number.isFinite(item.location[1]) &&
+        item.location[1] >= -90 && item.location[1] <= 90;
+    });
+}
 
 function MapClicks({ onAdd }: { onAdd: (latitude: number, longitude: number) => void }) {
   useMapEvents({
@@ -29,6 +82,12 @@ function waypointIcon(number: number) {
   });
 }
 
+function waypointLabel(index: number, count: number) {
+  if (index === 0) return 'Start';
+  if (index === count - 1) return 'Finish';
+  return `Checkpoint ${index}`;
+}
+
 function App() {
   const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
   const nextId = useRef(1);
@@ -41,12 +100,66 @@ function App() {
   const [announcement, setAnnouncement] = useState('');
   const listRef = useRef<HTMLOListElement>(null);
   const dragRef = useRef<{ id: number; pointerId: number } | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [route, setRoute] = useState<Route | null>(null);
+  const [routeError, setRouteError] = useState('');
+  const [calculating, setCalculating] = useState(false);
+
+  function invalidateRoute() {
+    dialogRef.current?.close();
+    requestRef.current?.abort();
+    requestRef.current = null;
+    setCalculating(false);
+    setRoute(null);
+    setRouteError('');
+  }
+
+  async function calculateRoute() {
+    if (waypoints.length < 2 || waypoints.length > 50 || calculating) return;
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setCalculating(true);
+    setRoute(null);
+    setRouteError('');
+    try {
+      const response = await fetch('/api/routes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ waypoints: waypoints.map(({ latitude, longitude }) => ({ latitude, longitude })) }),
+        signal: controller.signal,
+      });
+      let data: unknown;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error('The route API returned an invalid response. Check that the API is running.');
+      }
+      if (!response.ok) {
+        const message = typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string'
+          ? data.error : 'The route could not be calculated.';
+        throw new Error(message);
+      }
+      if (!isRoute(data)) throw new Error('The route API returned invalid data.');
+      if (requestRef.current === controller) setRoute(data);
+    } catch (error) {
+      if (requestRef.current === controller) {
+        setRouteError(error instanceof Error ? error.message : 'The route could not be calculated.');
+      }
+    } finally {
+      if (requestRef.current === controller) {
+        requestRef.current = null;
+        setCalculating(false);
+      }
+    }
+  }
 
   function moveWaypoint(id: number, targetId: number) {
     const from = waypoints.findIndex((point) => point.id === id);
     const to = waypoints.findIndex((point) => point.id === targetId);
     if (from === -1 || to === -1 || from === to) return;
 
+    invalidateRoute();
     setWaypoints((current) => {
       const sourceIndex = current.findIndex((point) => point.id === id);
       const targetIndex = current.findIndex((point) => point.id === targetId);
@@ -56,7 +169,7 @@ function App() {
       reordered.splice(targetIndex, 0, moved);
       return reordered;
     });
-    setAnnouncement(`Waypoint ${from + 1} moved to position ${to + 1}.`);
+    setAnnouncement(`${waypointLabel(from, waypoints.length)} moved to position ${to + 1}.`);
   }
 
   function targetAt(x: number, y: number) {
@@ -75,6 +188,7 @@ function App() {
   }
 
   function addWaypoint(lat: number, lng: number) {
+    invalidateRoute();
     const waypoint = { id: nextId.current++, latitude: lat, longitude: lng };
     setWaypoints((current) => [...current, waypoint]);
     setError('');
@@ -140,7 +254,7 @@ function App() {
                     <button
                       type="button"
                       className="drag-handle"
-                      aria-label={`Reorder waypoint ${index + 1}; use up and down arrow keys`}
+                      aria-label={`Reorder ${waypointLabel(index, waypoints.length)}; use up and down arrow keys`}
                       onKeyDown={(event) => {
                         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
                         event.preventDefault();
@@ -166,14 +280,17 @@ function App() {
                     >&#8942;&#8942;</button>
                     <span className="point-number" aria-hidden="true">{index + 1}</span>
                     <div className="point-details">
-                      <strong>Waypoint {index + 1}</strong>
+                      <strong>{waypointLabel(index, waypoints.length)}</strong>
                       <span>{point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}</span>
                     </div>
                     <button
                       className="remove-button"
                       type="button"
-                      onClick={() => setWaypoints((current) => current.filter((item) => item.id !== point.id))}
-                      aria-label={`Remove waypoint ${index + 1}`}
+                      onClick={() => {
+                        invalidateRoute();
+                        setWaypoints((current) => current.filter((item) => item.id !== point.id));
+                      }}
+                      aria-label={`Remove ${waypointLabel(index, waypoints.length)}`}
                     >
                       Remove
                     </button>
@@ -185,10 +302,28 @@ function App() {
           <p className="sr-only" role="status">{announcement}</p>
 
           {waypoints.length > 0 && (
-            <button className="clear-button" type="button" onClick={() => setWaypoints([])}>
+            <button className="clear-button" type="button" onClick={() => {
+              invalidateRoute();
+              setWaypoints([]);
+            }}>
               Clear all waypoints
             </button>
           )}
+
+          <div className="route-controls">
+            <button className="add-button" type="button" onClick={calculateRoute}
+              disabled={waypoints.length < 2 || waypoints.length > 50 || calculating}>
+              {calculating ? 'Calculating route...' : 'Calculate driving route'}
+            </button>
+            <p className="route-help">Select 2 to 50 waypoints, then calculate the route.</p>
+            {routeError && <p className="error" role="alert">{routeError}</p>}
+            {route && <p role="status">{(route.distance / 1000).toFixed(1)} km &middot; {Math.round(route.duration / 60)} min</p>}
+            {route && (
+              <button className="instructions-button" type="button" onClick={() => dialogRef.current?.showModal()}>
+                Show route instructions
+              </button>
+            )}
+          </div>
 
           <form className="coordinate-form" onSubmit={addCoordinates} noValidate>
             <h2>Add coordinates</h2>
@@ -210,26 +345,30 @@ function App() {
           </form>
 
           <p className="notice">
-            Waypoints are temporary. Routing, saving and PDF export are not available yet.
+            Waypoints and routes are temporary. Saving and PDF export are not available yet.
           </p>
         </section>
 
         <section className="map-panel" aria-label="Waypoint map">
           <MapContainer center={[52.0907, 5.1214]} zoom={8} scrollWheelZoom className="map">
             <TileLayer
-              attribution={'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}
+              attribution={'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Routing by <a href="https://project-osrm.org/">OSRM</a>'}
               url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
               maxZoom={19}
               eventHandlers={{ tileerror: () => setTileError(true) }}
             />
             <MapClicks onAdd={addWaypoint} />
+            {route && (
+              <Polyline positions={route.geometry.coordinates.map(([lng, lat]) => [lat, lng])}
+                pathOptions={{ color: '#b04e29', weight: 5, opacity: 0.85 }} interactive={false} />
+            )}
             {waypoints.map((point, index) => (
               <Marker
                 key={`${point.id}-${index}`}
                 position={[point.latitude, point.longitude]}
                 icon={waypointIcon(index + 1)}
-                title={`Waypoint ${index + 1}`}
-                alt={`Waypoint ${index + 1}`}
+                title={waypointLabel(index, waypoints.length)}
+                alt={waypointLabel(index, waypoints.length)}
               />
             ))}
           </MapContainer>
@@ -241,6 +380,54 @@ function App() {
           <div className="map-hint">Click anywhere on the map to add a waypoint</div>
         </section>
       </main>
+      <dialog ref={dialogRef} aria-labelledby="instructions-title">
+        <div className="dialog-heading">
+          <h2 id="instructions-title">Route instructions</h2>
+          <form method="dialog"><button className="dialog-close" autoFocus>Close</button></form>
+        </div>
+        <p>Partial distances are measured from the previous instruction.</p>
+        <div className="roadbook-scroll" role="region" aria-label="Route instructions table" tabIndex={0}>
+          <table className="roadbook-table">
+            <colgroup><col /></colgroup>
+            <colgroup span={2} />
+            <colgroup><col /></colgroup>
+            <colgroup><col /></colgroup>
+            <colgroup><col /></colgroup>
+            <thead>
+              <tr>
+                <th scope="col" rowSpan={2}>No.</th>
+                <th scope="colgroup" colSpan={2}>Distance</th>
+                <th scope="col" rowSpan={2}>Direction</th>
+                <th scope="col" rowSpan={2}>Information</th>
+                <th scope="col" rowSpan={2}>Distance to go</th>
+              </tr>
+              <tr>
+                <th scope="col">Total</th>
+                <th scope="col">Partial</th>
+              </tr>
+            </thead>
+            <tbody>
+              {route?.instructions.map((instruction, index) => (
+                <tr key={index}>
+                  <th scope="row">{index + 1}</th>
+                  <td>{(instruction.distanceFromStart / 1000).toFixed(2)} km</td>
+                  <td>{((instruction.distanceFromStart - (route.instructions[index - 1]?.distanceFromStart ?? 0)) / 1000).toFixed(2)} km</td>
+                  <td className="diagram-cell">{instruction.tulip && <TulipDiagram tulip={instruction.tulip} source="overpass" />}</td>
+                  <td>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}
+                    {instruction.diagramReason && <span className="diagram-warning"> {instruction.diagramReason}</span>}
+                    {!instruction.diagramReason && instruction.tulip && 'kind' in instruction.tulip && instruction.tulip.kind === 'roundabout' && !instruction.tulip.topology &&
+                      <span className="diagram-warning"> Incomplete schematic: other roads omitted, exit placement approximate. Verify on the map.</span>}
+                    {!instruction.tulip && !instruction.diagramReason && <span className="diagram-warning"> Diagram unavailable; verify the route.</span>}
+                  </td>
+                  <td>{(Math.max(0, route.distance - instruction.distanceFromStart) / 1000).toFixed(2)} km</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="roadbook-notice">This routebook is computer-generated and may contain mistakes.
+          Check the route and diagrams before driving, and always follow real-world road conditions, signs and traffic rules.</p>
+      </dialog>
     </div>
   );
 }

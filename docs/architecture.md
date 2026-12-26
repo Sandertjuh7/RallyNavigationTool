@@ -2,6 +2,14 @@
 
 Status: proposed design, not an implementation. Last updated: 2026-12-22.
 
+The map frontend and driving-route API now include text maneuvers and an
+early tulip preview for supported OSRM junctions. The diagrams describe the
+broader target architecture; complete intersection context, rallybook exports,
+and the future hub are not yet implemented. See the
+[tulip generator documentation](tulip-generator.md) for limitations and
+the [API documentation](api.md) for the current route
+contract and setup, and the [frontend documentation](frontend.md) for the map.
+
 ## Purpose and scope
 
 The initial web application lets a rally organizer choose points on an

@@ -1,33 +1,18 @@
 # Rally Navigation Tool
 
-Planning-stage design for a web application that turns a road-following route
-into a rallybook with tulip-style diagrams, instructions, and distances.
+A web application for planning a road-following rally route. The current
+frontend lets you select waypoints and display a driving route calculated by
+the Node.js API using OSRM, with a preview of text maneuver instructions.
 
-The proposed first version uses a TypeScript frontend and Node.js API. It
-will include local route-file save/load and PDF export; accounts and route
-sharing are future capabilities.
+The roadbook includes an early, schematic tulip preview for supported
+junctions. Local route files, PDF export, and the route-sharing hub are
+planned but not yet implemented.
 
-## Frontend preview
-
-The initial frontend lets you add and remove waypoints on a map or by entering
-coordinates. Reorder them by dragging the handles or focusing one and using
-the up and down arrow keys. Map marker numbers reflect their order. Waypoints
-are kept in memory only.
-Road routing, the API, saving and PDF export are not implemented yet.
-
-With Node.js 20.19 or later on the 20.x line, or Node.js 22.12 or later,
-and npm installed:
-
-```sh
-cd frontend
-npm ci
-npm run dev
-```
-
-Open the address printed by Vite. Run `npm run build` to type-check and create
-a production build. The preview uses OpenStreetMap's public tile service; review
-its [tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
-and choose an appropriate provider before production use.
-
-- [Architecture and C4 diagrams](docs/architecture.md)
-- [Documentation guide and decision record](docs/documentation.md)
+- [Frontend documentation](docs/frontend.md): setup, map and waypoint
+  interactions, and how the frontend requests and displays routes.
+- [API documentation](docs/api.md): setup, route endpoint, OSRM integration,
+  configuration, errors, and deployment considerations.
+- [Tulip generator](docs/tulip-generator.md): diagram data, rendering, and
+  current limitations.
+- [Architecture and C4 diagrams](docs/architecture.md).
+- [Documentation guide and decision record](docs/documentation.md).

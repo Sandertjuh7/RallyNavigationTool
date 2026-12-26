@@ -1,0 +1,430 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { matchOsmArms, overpassJunction, roundaboutTopology, routeArm } from './roadGeometry.js';
+import { generateInstructions } from './instructions.js';
+
+const origin: [number, number] = [5, 52];
+const point = (east: number, north: number): [number, number] =>
+  [origin[0] + east / (111320 * Math.cos(origin[1] * Math.PI / 180)), origin[1] + north / 111320];
+const north = [origin, point(0, 10), point(3, 20), point(8, 30)];
+const south = [origin, point(0, -10), point(-2, -20), point(-5, -30)];
+const east = [origin, point(10, 0), point(20, 2), point(30, 5)];
+const tulip = { bearings: [0, 90, 180], incoming: 2, outgoing: 0 };
+
+test('samples route geometry outward and rejects insufficient or mismatched geometry', () => {
+  const arm = routeArm(origin, { type: 'LineString', coordinates: [...south].reverse() }, true, 180);
+  assert.equal(arm?.source, 'osrm');
+  assert.equal(arm?.points.length, 6);
+  assert.ok((arm?.points[5][0] ?? 0) < -1);
+  assert.ok(Math.abs(Math.hypot(...(arm?.points[0] ?? [0, 0])) - 4) < 0.01);
+  assert.ok(Math.hypot(...(arm?.points[5] ?? [0, 0])) <= 24.01);
+  assert.equal(routeArm(origin, { type: 'LineString', coordinates: north }, false, 180), null);
+  assert.equal(routeArm(origin, { type: 'LineString', coordinates: north.slice(0, 2) }, false, 0), null);
+});
+
+test('matches unselected OSM road shapes uniquely by node and bearing', () => {
+  const ways = [
+    { nodes: [1, 2, 3, 4], geometry: north },
+    { nodes: [1, 5, 6, 7], geometry: south },
+    { nodes: [1, 8, 9, 10], geometry: east },
+  ];
+  const arms = matchOsmArms(origin, tulip, ways);
+  assert.deepEqual(arms.map((arm) => arm?.source), ['openstreetmap', 'openstreetmap', 'openstreetmap']);
+  assert.ok((arms[1]?.points[5][1] ?? 0) > 0);
+  assert.equal(matchOsmArms(origin, tulip, [...ways, { nodes: [1, 11, 12, 13], geometry: east }])[1], null);
+  assert.ok(matchOsmArms(origin, tulip, [...ways, { nodes: [99, 100], geometry: [point(2, 0), point(30, 0)] }]).every((arm) => arm === null));
+});
+
+test('includes Overpass-only arms and rejects ambiguous selected routes', () => {
+  const ways = [
+    { nodes: [1, 2, 3, 4], geometry: north },
+    { nodes: [1, 5, 6, 7], geometry: south },
+    { nodes: [1, 8, 9, 10], geometry: east },
+  ];
+  const mapped = overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 }, ways);
+  assert.ok(mapped);
+  assert.equal(mapped.arms?.length, 3);
+  assert.ok(mapped.arms?.every((arm) => arm?.source === 'openstreetmap'));
+  assert.ok(Math.abs(mapped.bearings[mapped.incoming] - 180) < 20);
+  assert.ok(mapped.bearings.some((value) => value === 90));
+  assert.equal(overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 },
+    [...ways, { nodes: [1, 11, 12, 13], geometry: north }]), null);
+});
+
+test('excludes walking and cycling paths from junction arms and road tracing', () => {
+  const roads = [
+    { nodes: [1, 2, 3], geometry: [origin, point(0, 10), point(0, 30)], tags: { highway: 'residential' } },
+    { nodes: [1, 4], geometry: [origin, point(0, -30)], tags: { highway: 'service', access: 'private' } },
+    { nodes: [1, 5], geometry: [origin, point(30, 0)], tags: { highway: 'residential' } },
+  ];
+  const paths = ['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway'].map((highway, index) => ({
+    nodes: [1, 10 + index], geometry: [origin, point(-20, index + 10)], tags: { highway },
+  }));
+  paths.push({ nodes: [2, 30], geometry: [point(0, 10), point(20, 10)], tags: { highway: 'cycleway' } });
+  const result = overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, [...roads, ...paths]);
+  assert.ok(result);
+  assert.deepEqual(result.bearings, [0, 180, 90]);
+  assert.ok(Math.abs(result.arms![0]!.points.at(-1)![1] - 24) < 0.01);
+  assert.equal(overpassJunction(origin, { bearings: [0, 180, 270], incoming: 1, outgoing: 2 }, [...roads, ...paths]), null);
+});
+
+test('matches left and right routes through Y, T, four-, five- and six-road junctions', () => {
+  for (const bearings of [[30, 180, 330], [90, 180, 270], [0, 90, 180, 270],
+    [0, 60, 120, 180, 270], [0, 50, 100, 180, 230, 280]]) {
+    const ways = bearings.map((angle, index) => {
+      const radians = angle * Math.PI / 180;
+      return { nodes: [1, index + 10], geometry: [origin, point(30 * Math.sin(radians), 30 * Math.cos(radians))] };
+    });
+    const incoming = bearings.indexOf(180);
+    for (const outgoing of [bearings.findIndex((angle) => angle > 0 && angle < 180),
+      bearings.findIndex((angle) => angle > 180)]) {
+      const result = overpassJunction(origin, { bearings, incoming, outgoing }, ways);
+      assert.ok(result, `bearings ${bearings}, outgoing ${outgoing}`);
+      assert.equal(result.arms?.length, bearings.length);
+      assert.equal(result.bearings[result.incoming], 180);
+      assert.equal(result.bearings[result.outgoing], bearings[outgoing]);
+    }
+  }
+});
+
+test('uses short mapped road arms without inventing their continuation', () => {
+  const ways = [
+    { nodes: [1, 2], geometry: [origin, point(0, 30)] },
+    { nodes: [1, 3], geometry: [origin, point(30, 0)] },
+    { nodes: [1, 4], geometry: [origin, point(0, -6)] },
+    { nodes: [4, 5], geometry: [point(0, -6), point(-20, -20)] },
+    { nodes: [4, 6], geometry: [point(0, -6), point(20, -20)] },
+  ];
+  const result = overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, ways);
+  assert.ok(result);
+  const last = result.arms?.[result.incoming]?.points.at(-1);
+  assert.ok(last);
+  assert.ok(Math.abs(last[1] + 6) < 0.01);
+  const tooShort = ways.map((way) => way.nodes[0] === 1 && way.nodes[1] === 4
+    ? { ...way, geometry: [origin, point(0, -2)] } : way).slice(0, 3);
+  assert.equal(overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, tooShort), null);
+});
+
+test('matches close roads only when their nearest bearings are distinct and unambiguous', () => {
+  const bearings = [0, 30, 180];
+  const ways = bearings.map((angle, index) => ({
+    nodes: [1, index + 2],
+    geometry: [origin, point(30 * Math.sin(angle * Math.PI / 180), 30 * Math.cos(angle * Math.PI / 180))],
+  }));
+  assert.ok(overpassJunction(origin, { bearings: [12, 30, 180], incoming: 2, outgoing: 1 }, ways));
+  assert.equal(overpassJunction(origin, { bearings: [15, 30, 180], incoming: 2, outgoing: 1 }, ways), null);
+});
+
+test('samples road arms relative to a nearby mapped junction instead of the OSRM coordinate', () => {
+  const junction = point(3, 0);
+  const ways = [
+    { nodes: [1, 2], geometry: [junction, point(3, 30)] },
+    { nodes: [1, 3], geometry: [junction, point(33, 0)] },
+    { nodes: [1, 4], geometry: [junction, point(3, -30)] },
+  ];
+  const result = overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, ways);
+  assert.ok(result);
+  const firstNorth = result.arms?.[0]?.points[0];
+  assert.ok(firstNorth);
+  assert.ok(Math.abs(firstNorth[0]) < 0.01);
+  assert.ok(Math.abs(firstNorth[1] - 4) < 0.01);
+});
+
+test('follows an untaken road across split ways and nearby shape nodes', () => {
+  const ways = [
+    { nodes: [1, 2, 3, 4], geometry: north },
+    { nodes: [1, 5, 6, 7], geometry: south },
+    { nodes: [1, 8, 9], geometry: [origin, point(2, 0), point(10, 0)] },
+    { nodes: [9, 10, 11], geometry: [point(10, 0), point(20, 2), point(30, 5)] },
+  ];
+  const arms = matchOsmArms(origin, tulip, ways);
+  assert.deepEqual(arms.map((arm) => arm?.source), ['openstreetmap', 'openstreetmap', 'openstreetmap']);
+  assert.equal(arms[1]?.points.length, 6);
+  assert.ok((arms[1]?.points[5][1] ?? 0) > 2);
+});
+
+test('does not guess at another junction or continue through a branch', () => {
+  const ways = [
+    { nodes: [1, 2, 3, 4], geometry: north },
+    { nodes: [1, 5, 6, 7], geometry: south },
+    { nodes: [1, 8], geometry: [origin, point(10, 0)] },
+    { nodes: [8, 9], geometry: [point(10, 0), point(30, 5)] },
+    { nodes: [8, 10], geometry: [point(10, 0), point(30, -5)] },
+  ];
+  const arms = matchOsmArms(origin, tulip, ways);
+  assert.ok(arms[0]);
+  assert.equal(arms[1], null);
+  assert.ok(arms[2]);
+  const nearbyJunction = [
+    { nodes: [20, 21], geometry: [point(2, 2), point(4, 20)] },
+    { nodes: [20, 22], geometry: [point(2, 2), point(20, 4)] },
+    { nodes: [20, 23], geometry: [point(2, 2), point(-20, 4)] },
+  ];
+  assert.ok(matchOsmArms(origin, tulip, [...ways, ...nearbyJunction]).every((arm) => arm === null));
+});
+
+test('builds a roundabout ring with skipped exits and matches selected entry and exit', () => {
+  const center: [number, number] = [5, 52];
+  const ringPoints = Array.from({ length: 8 }, (_, index) => {
+    const angle = index * Math.PI / 4;
+    return [
+      center[0] + Math.sin(angle) * 15 / (111320 * Math.cos(center[1] * Math.PI / 180)),
+      center[1] + Math.cos(angle) * 15 / 111320,
+    ] as [number, number];
+  });
+  const ringNodes = ringPoints.map((_, index) => 100 + index);
+  const entryBearing = (Math.atan2(
+    (ringPoints[1][0] - ringPoints[0][0]) * Math.cos(center[1] * Math.PI / 180),
+    ringPoints[1][1] - ringPoints[0][1],
+  ) * 180 / Math.PI + 360) % 360;
+  const ways: {
+    id: number;
+    nodes: number[];
+    geometry: [number, number][];
+    tags?: Record<string, unknown>;
+  }[] = [{
+    id: 1, nodes: [...ringNodes, ringNodes[0]], geometry: [...ringPoints, ringPoints[0]],
+    tags: { junction: 'roundabout', highway: 'residential' },
+  }];
+  const addExit = (index: number, outwardBearing: number) => {
+    const origin = ringPoints[index];
+    const coords = [origin];
+    for (const metres of [10, 20, 30]) {
+      const angle = outwardBearing * Math.PI / 180;
+      coords.push([
+        origin[0] + Math.sin(angle) * metres / (111320 * Math.cos(origin[1] * Math.PI / 180)),
+        origin[1] + Math.cos(angle) * metres / 111320,
+      ]);
+    }
+    ways.push({ id: 10 + index, nodes: [ringNodes[index], 200 + index], geometry: [origin, coords[1]], tags: { highway: 'residential' } });
+    ways.push({ id: 20 + index, nodes: [200 + index, 300 + index, 400 + index], geometry: coords.slice(1) });
+  };
+  addExit(0, (entryBearing + 180) % 360);
+  addExit(2, 45);
+  addExit(3, 135);
+  addExit(5, 270);
+  const shortOrigin = ringPoints[6];
+  const shortBearing = 200;
+  const shortEnd: [number, number] = [
+    shortOrigin[0] + Math.sin(shortBearing * Math.PI / 180) * 12 /
+      (111320 * Math.cos(center[1] * Math.PI / 180)),
+    shortOrigin[1] + Math.cos(shortBearing * Math.PI / 180) * 12 / 111320,
+  ];
+  ways.push({ id: 16, nodes: [ringNodes[6], 506], geometry: [shortOrigin, shortEnd], tags: { highway: 'residential' } });
+  const exitBearing = 135;
+  const topology = roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing, ways,
+    ringPoints.slice(0, 4));
+  assert.ok(topology);
+  assert.equal(topology.ring.length, 8);
+  assert.equal(topology.arms.length, 5);
+  assert.deepEqual(topology.diagramWarnings, []);
+  assert.equal(topology.arms[topology.entryArm].ringIndex, 0);
+  assert.equal(topology.arms[topology.exitArm].ringIndex, 3);
+  assert.ok(topology.arms.some((arm) => arm.ringIndex === 2));
+  assert.ok(topology.arms.some((arm) => arm.ringIndex === 5));
+  const shortArm = topology.arms.find((arm) => arm.ringIndex === 6);
+  assert.ok(shortArm);
+  assert.ok(Math.abs(Math.hypot(shortArm.points[5][0] - shortArm.points[0][0],
+    shortArm.points[5][1] - shortArm.points[0][1]) - 10) < 0.01);
+  assert.ok(topology.arms.every((arm) => arm.points.length === 6));
+  const nonRoadWays = ['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway'].map((highway, index) => ({
+    id: 700 + index, nodes: [ringNodes[index], 800 + index],
+    geometry: [ringPoints[index], point(-40 - index, 40)], tags: { highway },
+  }));
+  const withoutPaths = roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing,
+    [...ways, ...nonRoadWays], ringPoints.slice(0, 4));
+  assert.deepEqual(withoutPaths, topology);
+  const undrawable = roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing,
+    [...ways, { id: 900, nodes: [ringNodes[1], 901],
+      geometry: [ringPoints[1], ringPoints[1]], tags: { highway: 'service' } }], ringPoints.slice(0, 4));
+  assert.ok(undrawable);
+  assert.match(undrawable.diagramWarnings.join(' '), /1 mapped road arm\(s\) could not be drawn/);
+  const pathOnlyExit = ways.map((way) => way.id === 13
+    ? { ...way, tags: { highway: 'cycleway' } } : way);
+  assert.equal(roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing,
+    pathOnlyExit, ringPoints.slice(0, 4)), null);
+  ways[0].tags = { junction: 'circular', highway: 'residential' };
+  assert.ok(roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing, ways, ringPoints.slice(0, 4)));
+  ways[0].nodes.splice(1, 0, 999);
+  ways[0].geometry.splice(1, 0, [
+    ringPoints[0][0] + (ringPoints[1][0] - ringPoints[0][0]) * 0.02,
+    ringPoints[0][1] + (ringPoints[1][1] - ringPoints[0][1]) * 0.02,
+  ]);
+  assert.ok(roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing, ways, ringPoints.slice(0, 4)));
+  addExit(1, 0);
+  const ambiguousEntry: [number, number] = [
+    (ringPoints[0][0] + ringPoints[1][0]) / 2,
+    (ringPoints[0][1] + ringPoints[1][1]) / 2,
+  ];
+  assert.equal(roundaboutTopology(ambiguousEntry, ringPoints[3], entryBearing, exitBearing, ways, ringPoints.slice(0, 4)), null);
+});
+
+test('identifies only unambiguous opposite one-way carriageways as a single road', () => {
+  const ring = Array.from({ length: 8 }, (_, index) => {
+    const angle = index * Math.PI / 4;
+    return point(Math.sin(angle) * 10, Math.cos(angle) * 10);
+  });
+  const shift = (origin: [number, number], north: number): [number, number] =>
+    [origin[0], origin[1] + north / 111320];
+  const ways = [
+    { id: 1, nodes: [100, 101, 102, 103, 104, 105, 106, 107, 100],
+      geometry: [...ring, ring[0]], tags: { junction: 'roundabout' } },
+    { id: 2, nodes: [100, 201], geometry: [ring[0], shift(ring[0], 24)],
+      tags: { oneway: '-1', name: 'Main Road' } },
+    { id: 3, nodes: [101, 202], geometry: [ring[1], shift(ring[1], 24)],
+      tags: { oneway: 'yes', name: 'Main Road' } },
+    { id: 4, nodes: [104, 203], geometry: [ring[4], shift(ring[4], -24)],
+      tags: { oneway: 'yes', name: 'Other Road' } },
+  ];
+  const get = () => roundaboutTopology(ring[0], ring[4], 180, 180, ways, ring.slice(0, 5));
+  const topology = get();
+  assert.ok(topology);
+  assert.equal(topology.pairedArms?.length, 1);
+  assert.ok(topology.pairedArms[0].includes(topology.entryArm));
+  assert.ok(!topology.pairedArms[0].includes(topology.exitArm));
+  assert.deepEqual(topology.diagramWarnings, []);
+  ways[2].tags.name = 'Different Road';
+  assert.equal(get()?.pairedArms, undefined);
+  ways[2].tags.name = 'Main Road';
+  ways[2].tags.oneway = '-1';
+  assert.equal(get()?.pairedArms, undefined);
+  ways[2].tags.oneway = 'yes';
+  ways.push({ id: 5, nodes: [107, 204], geometry: [ring[7], shift(ring[7], 24)],
+    tags: { oneway: 'yes', name: 'Main Road' } });
+  assert.equal(get()?.pairedArms, undefined);
+});
+
+test('pairs named one-way arms that rejoin beyond the short geometry sample', () => {
+  // Rotonde Oosteind: coordinates and tags from OpenStreetMap contributors (ODbL).
+  const ring: [number, number][] = [
+    [5.3394102, 51.5931769], [5.339577, 51.5932013],
+    [5.3396434, 51.5932909], [5.3396219, 51.5933447],
+    [5.3394906, 51.5934053], [5.3393489, 51.593387],
+    [5.33927, 51.5933115], [5.3392873, 51.5932376],
+  ];
+  let nodeId = 100;
+  const nodes = new Map<string, number>();
+  const node = (p: [number, number]) => {
+    const key = p.join(',');
+    if (!nodes.has(key)) nodes.set(key, nodeId++);
+    return nodes.get(key)!;
+  };
+  const way = (id: number, geometry: [number, number][], tags: Record<string, unknown>) =>
+    ({ id, nodes: geometry.map(node), geometry, tags });
+  const eastIn: [number, number][] = [[5.3399993, 51.5932322], [5.3398632, 51.5932292],
+    [5.3397658, 51.5932442], [5.3396948, 51.5932642], ring[2]];
+  const eastOut: [number, number][] = [ring[1], [5.3396431, 51.5931959],
+    [5.3397196, 51.5931851], [5.3398295, 51.5931789], [5.3398953, 51.5931945], eastIn[0]];
+  const westIn: [number, number][] = [[5.3390101, 51.5933926], [5.3390686, 51.5933826],
+    [5.3391087, 51.5933742], [5.3391519, 51.5933624], [5.339216, 51.5933375], ring[6]];
+  const westOut: [number, number][] = [ring[5], [5.3392649, 51.5933938],
+    [5.3391859, 51.5934012], [5.3390647, 51.5933969], westIn[0]];
+  const approach: [number, number][] = [[5.3392871, 51.5931147], [5.3393508, 51.5931534], ring[0]];
+  const oneway = (name: string) => ({ highway: 'tertiary', name, oneway: 'yes' });
+  const ways = [
+    way(1, [...ring, ring[0]], { highway: 'secondary', junction: 'roundabout' }),
+    way(2, eastIn, oneway('Schijndelseweg')), way(3, eastOut, oneway('Schijndelseweg')),
+    way(4, westIn, oneway('Het Klaverblad')), way(5, westOut, oneway('Het Klaverblad')),
+    way(6, approach, { highway: 'secondary', name: 'Schijndelseweg' }),
+  ];
+  const heading = (a: [number, number], b: [number, number]) =>
+    (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360;
+  const get = () => roundaboutTopology(ring[0], ring[1], heading(approach[1], approach[2]),
+    heading(eastOut[0], eastOut[1]), ways, [ring[0], ring[1]]);
+  const topology = get();
+  assert.ok(topology);
+  assert.equal(topology.arms.length, 5);
+  assert.equal(topology.pairedArms?.length, 2);
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.exitArm)));
+  assert.ok(!topology.pairedArms.some((pair) => pair.includes(topology.entryArm)));
+  ways[2].tags.name = 'Different road';
+  assert.equal(get()?.pairedArms?.length, 1);
+  ways[2].tags.name = 'Schijndelseweg';
+  ways[2].tags.oneway = '-1';
+  assert.equal(get()?.pairedArms?.length, 1);
+  ways[2].tags.oneway = 'yes';
+  ways.push(way(7, [ring[3], [5.3398, 51.59330], eastIn[0]], oneway('Schijndelseweg')));
+  const ambiguous = get();
+  assert.ok(ambiguous);
+  assert.ok(!ambiguous.pairedArms?.some((pair) => pair.includes(ambiguous.exitArm)));
+});
+
+test('groups the four Oosteind roads despite crossings with cycle paths', () => {
+  const data = JSON.parse(readFileSync(new URL('../src/fixtures/oosteind.json', import.meta.url), 'utf8')) as {
+    features: { id: string; tags: Record<string, unknown>; coordinates: [number, number][] }[];
+  };
+  const nodes = new Map<string, number>();
+  const node = (point: [number, number]) => {
+    const key = point.join(',');
+    if (!nodes.has(key)) nodes.set(key, nodes.size + 1);
+    return nodes.get(key)!;
+  };
+  const ways = data.features.map((feature) => ({
+    id: Number(feature.id.split('/')[1]), tags: feature.tags,
+    geometry: feature.coordinates, nodes: feature.coordinates.map(node),
+  }));
+  const route = ways.find((way) => way.id === 7174636)!.geometry;
+  const topology = roundaboutTopology([5.33941, 51.593177], [5.339577, 51.593201], 56, 97, ways, route);
+  assert.ok(topology);
+  assert.equal(topology.arms.length, 8);
+  assert.equal(topology.pairedArms?.length, 4);
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.entryArm)));
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.exitArm)));
+  const heading = (a: [number, number], b: [number, number]) =>
+    (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360;
+  const fromNorth: [number, number] = [5.3394906, 51.5934053];
+  const routeFromNorth: [number, number][] = [fromNorth, [5.3394413, 51.5934071],
+    [5.33927, 51.5933115], [5.3392873, 51.5932376], [5.3394102, 51.5931769], [5.339577, 51.5932013]];
+  const alternate = roundaboutTopology(fromNorth, [5.339577, 51.5932013],
+    heading([5.3395486, 51.5934359], fromNorth), 97, ways, routeFromNorth);
+  assert.ok(alternate);
+  assert.equal(alternate.pairedArms?.length, 4);
+  const approach = ways.find((way) => way.id === 401857445)!;
+  approach.tags.oneway = undefined;
+  const uncertain = roundaboutTopology([5.33941, 51.593177], [5.339577, 51.593201], 56, 97, ways, route);
+  assert.ok(uncertain);
+  assert.equal(uncertain.pairedArms?.length, 3);
+  assert.ok(!uncertain.pairedArms?.some((pair) => pair.includes(uncertain.entryArm)));
+});
+
+test('matches De Goor carriageways with sparse long segments and keeps the selected exit', () => {
+  const data = JSON.parse(readFileSync(new URL('../src/fixtures/de-goor.json', import.meta.url), 'utf8')) as {
+    features: { id: string; tags: Record<string, unknown>; coordinates: [number, number][] }[];
+  };
+  const nodes = new Map<string, number>();
+  const node = (point: [number, number]) => {
+    const key = point.join(',');
+    if (!nodes.has(key)) nodes.set(key, nodes.size + 1);
+    return nodes.get(key)!;
+  };
+  const ways = data.features.map((feature) => ({
+    id: Number(feature.id.split('/')[1]), tags: feature.tags,
+    geometry: feature.coordinates, nodes: feature.coordinates.map(node),
+  }));
+  const route = ways.find((way) => way.id === 406244206)!.geometry;
+  const get = () => roundaboutTopology([5.340187, 51.575918], [5.340467, 51.575739], 149, 146, ways, route);
+  const topology = get();
+  assert.ok(topology);
+  assert.equal(topology.arms.length, 7);
+  assert.equal(topology.pairedArms?.length, 3);
+  assert.equal(topology.arms.length - topology.pairedArms.length, 4);
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.entryArm)));
+  assert.ok(!topology.pairedArms.some((pair) => pair.includes(topology.exitArm)));
+  ways.find((way) => way.id === 7174893)!.tags.name = 'Different road';
+  assert.equal(get()?.pairedArms?.length, 2);
+});
+
+test('does not use OSRM step shapes for selected arms', () => {
+  const result = generateInstructions([{ steps: [
+    { distance: 30, maneuver: { type: 'depart', location: south.at(-1), bearing_after: 0 },
+      geometry: { type: 'LineString', coordinates: [...south].reverse() } },
+    { distance: 30, maneuver: { type: 'turn', modifier: 'straight', location: origin },
+      intersections: [{ location: origin, bearings: [0, 90, 180], entry: [true, true, false], in: 2, out: 0 }],
+      geometry: { type: 'LineString', coordinates: north } },
+    { distance: 0, maneuver: { type: 'arrive', location: north.at(-1), bearing_before: 0 } },
+  ] }], 2);
+  const junction = result?.[1].tulip;
+  assert.ok(junction && !('kind' in junction));
+  assert.equal(junction.arms, undefined);
+});
