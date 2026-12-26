@@ -62,7 +62,8 @@ and a shared node. Tracing follows matching
 roads through crossings with cycle paths, but stops at ambiguous road
 branches. A long mapped segment is sampled up to the 80-metre limit; its
 far endpoint is not assumed to be reachable within that limit. Uncertain
-pairs remain separate; verify the result on the map.
+pairs remain separate. The diagram reason reports short or omitted road arms
+and unpaired one-way roads that could represent carriageways.
 Nearby lines may represent separate roads or unmerged carriageways.
 
 ## Response and limits

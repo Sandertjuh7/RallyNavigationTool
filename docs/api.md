@@ -116,8 +116,9 @@ Its `distanceToNext` includes both step distances. Other intervening maneuvers
 are preserved. `location` uses `[longitude, latitude]`;
 `distanceFromStart` and `distanceToNext` are metres along the route, derived
 from OSRM step distances. `type` is the OSRM maneuver type or `checkpoint`.
-A `warning` of `true` means the maneuver or diagram requires verification,
-including experimental road diagrams; unknown turns are not silently invented. `tulip`
+A `warning` of `true` means the maneuver requires verification; diagram
+limitations and failures are described separately in `diagramReason`.
+Unknown turns are not silently invented. `tulip`
 is diagram data or `null` when no diagram is available. `diagramReason` is
 `null` or a human-readable explanation of why a diagram is unavailable or
 incomplete; see

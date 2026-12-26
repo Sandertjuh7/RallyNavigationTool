@@ -214,7 +214,7 @@ function nearestNode(location: Coordinate, nodes: number[], locations: Map<numbe
 export function roundaboutTopology(
   entry: Coordinate, exit: Coordinate, bearingBefore: number, bearingAfter: number, ways: Way[],
   routeGeometry?: Coordinate[],
-): RoundaboutTopology | null {
+): (RoundaboutTopology & { diagramWarnings: string[] }) | null {
   ways = ways.filter(isDiagramRoad);
   const ringWays = ways.filter((way) => way.tags?.junction === 'roundabout' || way.tags?.junction === 'circular');
   if (!ringWays.length) return null;
@@ -291,6 +291,8 @@ export function roundaboutTopology(
   const arms: RoundaboutTopology['arms'] = [];
   const armWays: { name?: string; ref?: string; flow: number }[] = [];
   const armPaths: { nodes: Set<number>; points: Coordinate[] }[] = [];
+  let shortArms = 0;
+  let omittedArms = 0;
   for (const [ringIndex, node] of orderedRing.entries()) {
     for (const neighbor of allNeighbors.get(node) ?? []) {
       if (component.has(neighbor)) continue;
@@ -312,7 +314,11 @@ export function roundaboutTopology(
       }
       const armBearing = bearing(coords[0], coords[1]);
       const arm = sampleArm(coords[0], coords, armBearing, 'openstreetmap', true);
-      if (!arm) continue;
+      if (!arm) {
+        omittedArms++;
+        continue;
+      }
+      if (length < ARM_LENGTH) shortArms++;
       if (arms.length >= 64) return null;
       const base = offset(entry, locations.get(node)!);
       arms.push({
@@ -423,12 +429,20 @@ export function roundaboutTopology(
       pairedArms.push([index, matches[0]]);
     }
   });
+  const paired = new Set(pairedArms.flat());
+  const unpairedOneWay = armWays.some((arm, index) => arm.flow !== 0 && !paired.has(index));
+  const diagramWarnings = [
+    ...(shortArms ? [`${shortArms} road arm(s) stop early at a mapped branch or data boundary.`] : []),
+    ...(omittedArms ? [`${omittedArms} mapped road arm(s) could not be drawn.`] : []),
+    ...(unpairedOneWay ? ['Some one-way roads may be unmerged carriageways.'] : []),
+  ];
   return {
     ring: orderedRing.map((node) => offset(entry, locations.get(node)!)),
     arms,
     entryArm: selectedEntry,
     exitArm: selectedExit,
     ...(pairedArms.length ? { pairedArms } : {}),
+    diagramWarnings,
   };
 }
 
@@ -494,24 +508,28 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
       instruction.tulip = mapped.tulip;
       instruction.diagramReason = mapped.shortArms
         ? `Experimental Overpass road geometry; ${mapped.shortArms} road arm(s) stop early at a mapped branch or data boundary. Verify all roads and directions on the map.`
-        : 'Experimental Overpass road geometry; verify all roads and directions on the map.';
+        : null;
     }
   }
   for (const [index, instruction] of roundabouts.entries()) {
     const tulip = instruction.tulip;
     if (!tulip || !('kind' in tulip) || tulip.kind !== 'roundabout') continue;
-    const topology = index < MAX_JUNCTIONS && ways
+    const result = index < MAX_JUNCTIONS && ways
       ? roundaboutTopology(tulip.entryLocation!, tulip.exitLocation!,
         tulip.bearingBefore!, tulip.bearingAfter!, ways, tulip.routeGeometry)
       : null;
-    if (topology) tulip.topology = topology;
+    if (result) {
+      const { diagramWarnings, ...topology } = result;
+      tulip.topology = topology;
+      instruction.diagramReason = diagramWarnings.length ? diagramWarnings.join(' ') : null;
+    }
     delete tulip.routeGeometry;
     delete tulip.routeIntersections;
-    if (!topology) instruction.tulip = null;
-    instruction.diagramReason = topology
-      ? 'Schematic roundabout: nearby lines may be separate roads or unmerged carriageways; verify every exit on the map.'
-      : index >= MAX_JUNCTIONS
+    if (!result) {
+      instruction.tulip = null;
+      instruction.diagramReason = index >= MAX_JUNCTIONS
         ? 'Overpass roundabout geometry lookup limit reached.'
         : `Overpass: ${failure ?? 'The roundabout ring or its connecting roads could not be matched reliably.'}`;
+    }
   }
 }

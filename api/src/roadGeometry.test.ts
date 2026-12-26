@@ -221,6 +221,7 @@ test('builds a roundabout ring with skipped exits and matches selected entry and
   assert.ok(topology);
   assert.equal(topology.ring.length, 8);
   assert.equal(topology.arms.length, 5);
+  assert.match(topology.diagramWarnings.join(' '), /road arm\(s\) stop early/);
   assert.equal(topology.arms[topology.entryArm].ringIndex, 0);
   assert.equal(topology.arms[topology.exitArm].ringIndex, 3);
   assert.ok(topology.arms.some((arm) => arm.ringIndex === 2));
@@ -237,6 +238,11 @@ test('builds a roundabout ring with skipped exits and matches selected entry and
   const withoutPaths = roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing,
     [...ways, ...nonRoadWays], ringPoints.slice(0, 4));
   assert.deepEqual(withoutPaths, topology);
+  const undrawable = roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing,
+    [...ways, { id: 900, nodes: [ringNodes[1], 901],
+      geometry: [ringPoints[1], ringPoints[1]], tags: { highway: 'service' } }], ringPoints.slice(0, 4));
+  assert.ok(undrawable);
+  assert.match(undrawable.diagramWarnings.join(' '), /1 mapped road arm\(s\) could not be drawn/);
   const pathOnlyExit = ways.map((way) => way.id === 13
     ? { ...way, tags: { highway: 'cycleway' } } : way);
   assert.equal(roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing,
@@ -280,6 +286,7 @@ test('identifies only unambiguous opposite one-way carriageways as a single road
   assert.equal(topology.pairedArms?.length, 1);
   assert.ok(topology.pairedArms[0].includes(topology.entryArm));
   assert.ok(!topology.pairedArms[0].includes(topology.exitArm));
+  assert.ok(topology.diagramWarnings.some((warning) => /one-way roads/.test(warning)));
   ways[2].tags.name = 'Different Road';
   assert.equal(get()?.pairedArms, undefined);
   ways[2].tags.name = 'Main Road';

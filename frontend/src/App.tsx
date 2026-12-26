@@ -385,7 +385,9 @@ function App() {
           <h2 id="instructions-title">Route instructions</h2>
           <form method="dialog"><button className="dialog-close" autoFocus>Close</button></form>
         </div>
-        <p>Partial distances are measured from the previous instruction. Tulips are an early preview; verify all directions and road conditions before use.</p>
+        <p>Partial distances are measured from the previous instruction.</p>
+        <p className="roadbook-notice">These instructions and diagrams are computer-generated and may be incorrect.
+          Check the route before use, and always follow real-world road conditions, signs and traffic rules.</p>
         <div className="roadbook-scroll" role="region" aria-label="Route instructions table" tabIndex={0}>
           <table className="roadbook-table">
             <colgroup><col /></colgroup>
@@ -414,8 +416,8 @@ function App() {
                   <td>{((instruction.distanceFromStart - (route.instructions[index - 1]?.distanceFromStart ?? 0)) / 1000).toFixed(2)} km</td>
                   <td className="diagram-cell">{instruction.tulip && <TulipDiagram tulip={instruction.tulip} source="overpass" />}</td>
                   <td>{instruction.text}{instruction.warning && <strong> Verification required.</strong>}
-                    {instruction.diagramReason && <span className="diagram-warning"> {instruction.diagramReason} Verify on the map.</span>}
-                    {!instruction.diagramReason && instruction.tulip && 'kind' in instruction.tulip && instruction.tulip.kind === 'roundabout' &&
+                    {instruction.diagramReason && <span className="diagram-warning"> {instruction.diagramReason}</span>}
+                    {!instruction.diagramReason && instruction.tulip && 'kind' in instruction.tulip && instruction.tulip.kind === 'roundabout' && !instruction.tulip.topology &&
                       <span className="diagram-warning"> Incomplete schematic: other roads omitted, exit placement approximate. Verify on the map.</span>}
                     {!instruction.tulip && !instruction.diagramReason && <span className="diagram-warning"> Diagram unavailable; verify the route.</span>}
                   </td>

@@ -166,7 +166,7 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
       combined.push({
         ...instruction,
         distanceToNext: instruction.distanceToNext + next.distanceToNext,
-        warning: instruction.warning || tulip !== null,
+        warning: instruction.warning,
         tulip,
         diagramReason: tulip ? 'Incomplete schematic: other roads omitted and exit placement approximate.' :
           instruction.distanceToNext <= 0 ? 'The roundabout traversal has no positive distance.' :

@@ -108,12 +108,12 @@ test('uses Overpass geometry for all junction arms and reports provider failure'
   ] };
   upstreamBody = validRoute;
   const response = await request({ waypoints: points });
-  const body = await response.json() as { instructions: { tulip: { arms: { source: string; points: [number, number][] }[] }; diagramReason: string }[] };
+  const body = await response.json() as { instructions: { tulip: { arms: { source: string; points: [number, number][] }[] }; diagramReason: string | null }[] };
   assert.equal(response.status, 200);
   assert.deepEqual(body.instructions[1].tulip.arms.map((arm) => arm.source),
     ['openstreetmap', 'openstreetmap', 'openstreetmap', 'openstreetmap']);
   assert.ok(body.instructions[1].tulip.arms[1].points[5][1] > 1);
-  assert.match(body.instructions[1].diagramReason, /Experimental/);
+  assert.equal(body.instructions[1].diagramReason, null);
 
   for (const [modifier, out] of [['left', 3], ['right', 1]] as const) {
     const route = structuredClone(validRoute);
@@ -226,15 +226,23 @@ test('returns a full roundabout ring and all matched exit roads from OSM', async
   const body = await response.json() as { instructions: { tulip: {
     topology?: { ring: unknown[]; arms: unknown[] }; combinedTopology?: unknown;
     osrmPreview?: unknown;
-  }; diagramReason: string }[] };
+  }; diagramReason: string | null; warning: boolean }[] };
   assert.equal(response.status, 200);
   assert.ok(body.instructions[1].tulip, JSON.stringify(body.instructions));
   assert.equal(body.instructions[1].tulip.topology?.ring.length, 8);
   assert.equal(body.instructions[1].tulip.topology?.arms.length, 4);
   assert.equal(body.instructions[1].tulip.osrmPreview, undefined);
   assert.equal(body.instructions[1].tulip.combinedTopology, undefined);
-  assert.match(body.instructions[1].diagramReason, /every exit/);
+  assert.equal(body.instructions[1].warning, false);
+  assert.equal(body.instructions[1].diagramReason, null);
   assert.equal((overpassQuery.match(/way\(around:50/g) ?? []).length, 2);
+  const original = overpassBody as { elements: { id: number; type: string; nodes: number[];
+    geometry: { lon: number; lat: number }[]; tags: Record<string, string> }[] };
+  overpassBody = { elements: original.elements.map((way) => way.id === 12
+    ? { ...way, tags: { ...way.tags, oneway: 'yes' } } : way) };
+  const unpaired = await request({ waypoints: points });
+  const unpairedBody = await unpaired.json() as typeof body;
+  assert.match(unpairedBody.instructions[1].diagramReason ?? '', /one-way roads may be unmerged/);
   overpassBody = { elements: [] };
   const missingOverpass = await request({ waypoints: points });
   const fallback = await missingOverpass.json() as { instructions: { tulip: unknown; diagramReason: string }[] };

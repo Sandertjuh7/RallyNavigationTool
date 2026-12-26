@@ -95,7 +95,7 @@ test('produces a marked incomplete roundabout preview using paired travel bearin
     entryLocation: [5, 52], exitLocation: [5, 52], bearingBefore: 350, bearingAfter: 80,
     routeGeometry,
   });
-  assert.equal(result?.[1].warning, true);
+  assert.equal(result?.[1].warning, false);
   assert.match(result?.[1].diagramReason ?? '', /Incomplete schematic/);
   assert.match(result?.[1].text ?? '', /exit 6/);
 });
