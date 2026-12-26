@@ -273,6 +273,7 @@ export function roundaboutTopology(
 
   const arms: RoundaboutTopology['arms'] = [];
   const armWays: { name?: string; ref?: string; flow: number }[] = [];
+  const armPaths: Map<number, number>[] = [];
   for (const [ringIndex, node] of orderedRing.entries()) {
     for (const neighbor of allNeighbors.get(node) ?? []) {
       if (component.has(neighbor)) continue;
@@ -311,6 +312,22 @@ export function roundaboutTopology(
         return [{ name, ref, flow: direction * (start === node ? 1 : -1) }];
       }));
       armWays.push(edges.length === 1 ? edges[0] : { flow: 0 });
+      const path = new Map<number, number>();
+      const seen = new Set([node]);
+      let prior = node;
+      let next = neighbor;
+      let travelled = 0;
+      while (!seen.has(next) && !component.has(next) && seen.size <= 256) {
+        travelled += Math.hypot(...offset(locations.get(prior)!, locations.get(next)!));
+        if (travelled > 80) break;
+        seen.add(next);
+        path.set(next, travelled);
+        const onward = [...(allNeighbors.get(next) ?? [])].filter((id) => id !== prior);
+        if (onward.length !== 1) break;
+        prior = next;
+        next = onward[0];
+      }
+      armPaths.push(path);
     }
   }
   const matchingArmIndex = (ringIndex: number, target: number): number => {
@@ -345,8 +362,11 @@ export function roundaboutTopology(
     const otherEnd = other.points[other.points.length - 1];
     const direction = (point: Coordinate, origin: Coordinate) =>
       (Math.atan2(point[0] - origin[0], point[1] - origin[1]) * 180 / Math.PI + 360) % 360;
-    return distance(start, otherStart) <= 25 && distance(end, otherEnd) <= 15 &&
-      difference(direction(end, start), direction(otherEnd, otherStart)) <= 20 ? [otherIndex] : [];
+    const sharedRoad = distance(start, otherStart) <= 25 &&
+      [...armPaths[index].keys()].some((node) => armPaths[otherIndex].has(node));
+    const parallel = distance(start, otherStart) <= 25 && distance(end, otherEnd) <= 15 &&
+      difference(direction(end, start), direction(otherEnd, otherStart)) <= 20;
+    return sharedRoad || parallel ? [otherIndex] : [];
   }));
   const pairedArms: [number, number][] = [];
   possiblePairs.forEach((matches, index) => {

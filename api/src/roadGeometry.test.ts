@@ -197,6 +197,61 @@ test('identifies only unambiguous opposite one-way carriageways as a single road
   assert.equal(get()?.pairedArms, undefined);
 });
 
+test('pairs named one-way arms that rejoin beyond the short geometry sample', () => {
+  // Rotonde Oosteind: coordinates and tags from OpenStreetMap contributors (ODbL).
+  const ring: [number, number][] = [
+    [5.3394102, 51.5931769], [5.339577, 51.5932013],
+    [5.3396434, 51.5932909], [5.3396219, 51.5933447],
+    [5.3394906, 51.5934053], [5.3393489, 51.593387],
+    [5.33927, 51.5933115], [5.3392873, 51.5932376],
+  ];
+  let nodeId = 100;
+  const nodes = new Map<string, number>();
+  const node = (p: [number, number]) => {
+    const key = p.join(',');
+    if (!nodes.has(key)) nodes.set(key, nodeId++);
+    return nodes.get(key)!;
+  };
+  const way = (id: number, geometry: [number, number][], tags: Record<string, unknown>) =>
+    ({ id, nodes: geometry.map(node), geometry, tags });
+  const eastIn: [number, number][] = [[5.3399993, 51.5932322], [5.3398632, 51.5932292],
+    [5.3397658, 51.5932442], [5.3396948, 51.5932642], ring[2]];
+  const eastOut: [number, number][] = [ring[1], [5.3396431, 51.5931959],
+    [5.3397196, 51.5931851], [5.3398295, 51.5931789], [5.3398953, 51.5931945], eastIn[0]];
+  const westIn: [number, number][] = [[5.3390101, 51.5933926], [5.3390686, 51.5933826],
+    [5.3391087, 51.5933742], [5.3391519, 51.5933624], [5.339216, 51.5933375], ring[6]];
+  const westOut: [number, number][] = [ring[5], [5.3392649, 51.5933938],
+    [5.3391859, 51.5934012], [5.3390647, 51.5933969], westIn[0]];
+  const approach: [number, number][] = [[5.3392871, 51.5931147], [5.3393508, 51.5931534], ring[0]];
+  const oneway = (name: string) => ({ highway: 'tertiary', name, oneway: 'yes' });
+  const ways = [
+    way(1, [...ring, ring[0]], { highway: 'secondary', junction: 'roundabout' }),
+    way(2, eastIn, oneway('Schijndelseweg')), way(3, eastOut, oneway('Schijndelseweg')),
+    way(4, westIn, oneway('Het Klaverblad')), way(5, westOut, oneway('Het Klaverblad')),
+    way(6, approach, { highway: 'secondary', name: 'Schijndelseweg' }),
+  ];
+  const heading = (a: [number, number], b: [number, number]) =>
+    (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) * 180 / Math.PI + 360) % 360;
+  const get = () => roundaboutTopology(ring[0], ring[1], heading(approach[1], approach[2]),
+    heading(eastOut[0], eastOut[1]), ways, [ring[0], ring[1]]);
+  const topology = get();
+  assert.ok(topology);
+  assert.equal(topology.arms.length, 5);
+  assert.equal(topology.pairedArms?.length, 2);
+  assert.ok(topology.pairedArms.some((pair) => pair.includes(topology.exitArm)));
+  assert.ok(!topology.pairedArms.some((pair) => pair.includes(topology.entryArm)));
+  ways[2].tags.name = 'Different road';
+  assert.equal(get()?.pairedArms?.length, 1);
+  ways[2].tags.name = 'Schijndelseweg';
+  ways[2].tags.oneway = '-1';
+  assert.equal(get()?.pairedArms?.length, 1);
+  ways[2].tags.oneway = 'yes';
+  ways.push(way(7, [ring[3], [5.3398, 51.59330], eastIn[0]], oneway('Schijndelseweg')));
+  const ambiguous = get();
+  assert.ok(ambiguous);
+  assert.ok(!ambiguous.pairedArms?.some((pair) => pair.includes(ambiguous.exitArm)));
+});
+
 test('does not use OSRM step shapes for selected arms', () => {
   const result = generateInstructions([{ steps: [
     { distance: 30, maneuver: { type: 'depart', location: south.at(-1), bearing_after: 0 },
