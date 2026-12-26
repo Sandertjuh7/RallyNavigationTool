@@ -112,6 +112,30 @@ test('uses Overpass geometry for all junction arms and reports provider failure'
   assert.ok(body.instructions[1].tulip.arms[1].points[5][1] > 1);
   assert.match(body.instructions[1].diagramReason, /Experimental/);
 
+  for (const [modifier, out] of [['left', 3], ['right', 1]] as const) {
+    const route = structuredClone(validRoute);
+    route.routes[0].legs[0].steps[1].maneuver.modifier = modifier;
+    route.routes[0].legs[0].steps[1].intersections![0].out = out;
+    upstreamBody = route;
+    const result = await request({ waypoints: points });
+    const data = await result.json() as { instructions: { text: string; tulip: {
+      bearings: number[]; incoming: number; outgoing: number; arms: { source: string }[];
+    } }[] };
+    const instruction = data.instructions[1];
+    assert.match(instruction.text, new RegExp(`Turn ${modifier}`));
+    assert.equal(instruction.tulip.bearings[instruction.tulip.incoming], 180);
+    assert.equal(instruction.tulip.bearings[instruction.tulip.outgoing], out === 3 ? 270 : 90);
+    assert.ok(instruction.tulip.arms.every((arm) => arm.source === 'openstreetmap'));
+  }
+  upstreamBody = validRoute;
+  overpassBody = { elements: roads.elements.map((road) => road.nodes[1] === 8
+    ? { ...road, nodes: [1, 8], geometry: [geometry(0, 0), geometry(-6, 0)] } : road) };
+  const shortResponse = await request({ waypoints: points });
+  const shortBody = await shortResponse.json() as { instructions: { tulip: unknown; diagramReason: string }[] };
+  assert.ok(shortBody.instructions[1].tulip);
+  assert.match(shortBody.instructions[1].diagramReason, /1 road arm\(s\) stop early/);
+  overpassBody = roads;
+
   for (const type of ['merge', 'on ramp', 'off ramp', 'roundabout turn']) {
     const route = structuredClone(validRoute);
     route.routes[0].legs[0].steps[1].maneuver.type = type;

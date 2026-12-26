@@ -24,9 +24,12 @@ The matcher finds a unique nearby OSM junction, follows each connected road
 until it reaches a branch or 24 metres, and samples each arm into six
 segments. It includes roads connected in Overpass even if OSRM did not
 report them. It matches OSRM bearings to the mapped arms, including the
-selected entry and exit. If data is missing, a road is too short, a junction
-or match is ambiguous, or the provider fails, the diagram is unavailable and
-`diagramReason` explains why. No straight bearing-only arms are substituted.
+selected entry and exit. A road that stops early at a mapped branch or data
+boundary is drawn only as far as the mapped geometry permits, with a warning;
+the generator does not guess the continuation. If data is missing, an arm is
+under three metres, a junction or match is ambiguous, or the provider fails,
+the diagram is unavailable and `diagramReason` explains why. No straight
+bearing-only arms are substituted.
 OSM data itself may still be incomplete.
 
 U-turns are not yet represented by Overpass diagrams: OSRM can identify the

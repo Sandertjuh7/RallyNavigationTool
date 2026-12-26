@@ -44,12 +44,76 @@ test('includes Overpass-only arms and rejects ambiguous selected routes', () => 
   ];
   const mapped = overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 }, ways);
   assert.ok(mapped);
-  assert.equal(mapped.arms?.length, 3);
-  assert.ok(mapped.arms?.every((arm) => arm?.source === 'openstreetmap'));
-  assert.ok(Math.abs(mapped.bearings[mapped.incoming] - 180) < 20);
-  assert.ok(mapped.bearings.some((value) => value === 90));
+  assert.equal(mapped.tulip.arms?.length, 3);
+  assert.ok(mapped.tulip.arms?.every((arm) => arm?.source === 'openstreetmap'));
+  assert.ok(Math.abs(mapped.tulip.bearings[mapped.tulip.incoming] - 180) < 20);
+  assert.ok(mapped.tulip.bearings.some((value) => value === 90));
   assert.equal(overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 },
     [...ways, { nodes: [1, 11, 12, 13], geometry: north }]), null);
+});
+
+test('matches left and right routes through Y, T, four-, five- and six-road junctions', () => {
+  for (const bearings of [[30, 180, 330], [90, 180, 270], [0, 90, 180, 270],
+    [0, 60, 120, 180, 270], [0, 50, 100, 180, 230, 280]]) {
+    const ways = bearings.map((angle, index) => {
+      const radians = angle * Math.PI / 180;
+      return { nodes: [1, index + 10], geometry: [origin, point(30 * Math.sin(radians), 30 * Math.cos(radians))] };
+    });
+    const incoming = bearings.indexOf(180);
+    for (const outgoing of [bearings.findIndex((angle) => angle > 0 && angle < 180),
+      bearings.findIndex((angle) => angle > 180)]) {
+      const result = overpassJunction(origin, { bearings, incoming, outgoing }, ways);
+      assert.ok(result, `bearings ${bearings}, outgoing ${outgoing}`);
+      assert.equal(result.tulip.arms?.length, bearings.length);
+      assert.equal(result.tulip.bearings[result.tulip.incoming], 180);
+      assert.equal(result.tulip.bearings[result.tulip.outgoing], bearings[outgoing]);
+      assert.equal(result.shortArms, 0);
+    }
+  }
+});
+
+test('uses short mapped road arms without inventing their continuation', () => {
+  const ways = [
+    { nodes: [1, 2], geometry: [origin, point(0, 30)] },
+    { nodes: [1, 3], geometry: [origin, point(30, 0)] },
+    { nodes: [1, 4], geometry: [origin, point(0, -6)] },
+    { nodes: [4, 5], geometry: [point(0, -6), point(-20, -20)] },
+    { nodes: [4, 6], geometry: [point(0, -6), point(20, -20)] },
+  ];
+  const result = overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, ways);
+  assert.ok(result);
+  assert.equal(result.shortArms, 1);
+  const last = result.tulip.arms?.[result.tulip.incoming]?.points.at(-1);
+  assert.ok(last);
+  assert.ok(Math.abs(last[1] + 6) < 0.01);
+  const tooShort = ways.map((way) => way.nodes[0] === 1 && way.nodes[1] === 4
+    ? { ...way, geometry: [origin, point(0, -2)] } : way).slice(0, 3);
+  assert.equal(overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, tooShort), null);
+});
+
+test('matches close roads only when their nearest bearings are distinct and unambiguous', () => {
+  const bearings = [0, 30, 180];
+  const ways = bearings.map((angle, index) => ({
+    nodes: [1, index + 2],
+    geometry: [origin, point(30 * Math.sin(angle * Math.PI / 180), 30 * Math.cos(angle * Math.PI / 180))],
+  }));
+  assert.ok(overpassJunction(origin, { bearings: [12, 30, 180], incoming: 2, outgoing: 1 }, ways));
+  assert.equal(overpassJunction(origin, { bearings: [15, 30, 180], incoming: 2, outgoing: 1 }, ways), null);
+});
+
+test('samples road arms relative to a nearby mapped junction instead of the OSRM coordinate', () => {
+  const junction = point(3, 0);
+  const ways = [
+    { nodes: [1, 2], geometry: [junction, point(3, 30)] },
+    { nodes: [1, 3], geometry: [junction, point(33, 0)] },
+    { nodes: [1, 4], geometry: [junction, point(3, -30)] },
+  ];
+  const result = overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, ways);
+  assert.ok(result);
+  const firstNorth = result.tulip.arms?.[0]?.points[0];
+  assert.ok(firstNorth);
+  assert.ok(Math.abs(firstNorth[0]) < 0.01);
+  assert.ok(Math.abs(firstNorth[1] - 4) < 0.01);
 });
 
 test('follows an untaken road across split ways and nearby shape nodes', () => {

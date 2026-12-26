@@ -106,6 +106,28 @@ test('places the dot low and renders six straight segments for each fallback arm
   assert.ok(geometry.points[geometry.arrow].x < 50);
 });
 
+test('places mapped left and right arrows correctly for three to six road arms', () => {
+  for (const bearings of [[30, 180, 330], [90, 180, 270], [0, 90, 180, 270],
+    [0, 60, 120, 180, 270], [0, 50, 100, 180, 230, 280]]) {
+    const incoming = bearings.indexOf(180);
+    const arms = bearings.map((bearing) => ({
+      source: 'openstreetmap',
+      points: Array.from({ length: 6 }, (_, index) => {
+        const distance = 4 * (index + 1);
+        const angle = bearing * Math.PI / 180;
+        return [distance * Math.sin(angle), distance * Math.cos(angle)];
+      }),
+    }));
+    for (const right of [true, false]) {
+      const outgoing = bearings.findIndex((bearing) => right ? bearing < 180 && bearing > 0 : bearing > 180);
+      const geometry = junctionGeometry({ bearings, incoming, outgoing, arms });
+      checkLayout(geometry, incoming, outgoing);
+      const x = geometry.points[geometry.arrow].x;
+      assert.ok(right ? x > 50 : x < 50, `${bearings}: arrow x=${x}`);
+    }
+  }
+});
+
 test('preserves relative geometry under a rotation of all bearings', () => {
   const first = junctionGeometry({ bearings: [10, 55, 100, 145, 190, 235, 280], incoming: 4, outgoing: 1 });
   const rotated = junctionGeometry({ bearings: [80, 125, 170, 215, 260, 305, 350], incoming: 4, outgoing: 1 });

@@ -169,18 +169,29 @@ export function matchOsmArms(origin: Coordinate, tulip: JunctionTulip, ways: Way
   });
 }
 
-export function overpassJunction(origin: Coordinate, tulip: JunctionTulip, ways: Way[]): JunctionTulip | null {
+export function overpassJunction(origin: Coordinate, tulip: JunctionTulip, ways: Way[]): {
+  tulip: JunctionTulip; shortArms: number;
+} | null {
   const candidates = osmArmCandidates(origin, ways);
   if (!candidates || candidates.length < 2 || candidates.length > 64) return null;
   const bearings = candidates.map(({ bearing }) => Math.round(bearing) % 360);
   if (new Set(bearings).size !== bearings.length) return null;
-  const arms = candidates.map(({ bearing, coordinates }) => sampleArm(origin, coordinates, bearing, 'openstreetmap'));
+  const lengths = candidates.map(({ coordinates }) => coordinates.slice(1).reduce((total, point, index) =>
+    total + Math.hypot(...offset(coordinates[index], point)), 0));
+  if (lengths.some((length) => length < 3)) return null;
+  const arms = candidates.map(({ bearing, coordinates }) =>
+    sampleArm(coordinates[0], coordinates, bearing, 'openstreetmap', true));
   if (arms.some((arm) => !arm)) return null;
-  const matches = tulip.bearings.map((bearing) => candidates.flatMap((candidate, index) =>
-    difference(candidate.bearing, bearing) <= 20 ? [index] : []));
-  if (matches.some((match) => match.length !== 1) ||
-    new Set(matches.map((match) => match[0])).size !== matches.length) return null;
-  return { bearings, arms, incoming: matches[tulip.incoming][0], outgoing: matches[tulip.outgoing][0] };
+  const matches = tulip.bearings.map((bearing) => {
+    const ranked = candidates.map((candidate, index) => ({ index, score: difference(candidate.bearing, bearing) }))
+      .filter(({ score }) => score <= 20).sort((a, b) => a.score - b.score);
+    if (!ranked.length || (ranked[1] && ranked[1].score - ranked[0].score < 5)) return null;
+    return ranked[0].index;
+  });
+  if (matches.some((match) => match === null) || new Set(matches).size !== matches.length) return null;
+  const incoming = matches[tulip.incoming], outgoing = matches[tulip.outgoing];
+  if (incoming === null || outgoing === null) return null;
+  return { tulip: { bearings, arms, incoming, outgoing }, shortArms: lengths.filter((length) => length < ARM_LENGTH).length };
 }
 
 function bearing(origin: Coordinate, destination: Coordinate): number {
@@ -474,8 +485,10 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
         ? 'Overpass road geometry lookup limit reached.'
         : 'Overpass roads could not all be matched reliably to the route intersection.');
     } else {
-      instruction.tulip = mapped;
-      instruction.diagramReason = 'Experimental Overpass road geometry; verify all roads and directions on the map.';
+      instruction.tulip = mapped.tulip;
+      instruction.diagramReason = mapped.shortArms
+        ? `Experimental Overpass road geometry; ${mapped.shortArms} road arm(s) stop early at a mapped branch or data boundary. Verify all roads and directions on the map.`
+        : 'Experimental Overpass road geometry; verify all roads and directions on the map.';
     }
   }
   for (const [index, instruction] of roundabouts.entries()) {
