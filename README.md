@@ -4,9 +4,9 @@ A web application for planning a road-following rally route. The current
 frontend lets you select waypoints and display a driving route calculated by
 the Node.js API using OSRM, with a preview of text maneuver instructions.
 
-The roadbook includes an early, schematic tulip preview for supported
-junctions. Local route files, PDF export, and the route-sharing hub are
-planned but not yet implemented.
+The roadbook includes schematic tulip diagrams for supported junctions.
+Routes can be exported to and restored from JSON; the roadbook can be printed
+or saved as a PDF through the browser. The route-sharing hub is planned.
 
 - [Frontend documentation](docs/frontend.md): setup, map and waypoint
   interactions, and how the frontend requests and displays routes.

@@ -1,66 +1,16 @@
-import { useRef, useState } from 'react';
-import type { FormEvent, PointerEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent, PointerEvent } from 'react';
 import { divIcon } from 'leaflet';
-import { MapContainer, Marker, Polyline, TileLayer, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { isTulip, TulipDiagram } from './TulipDiagram';
-import type { Tulip } from './TulipDiagram';
+import { isRoute, MAX_ROUTE_FILE_BYTES, parseRouteFile, serializeRoute } from './routeFile';
+import type { Route } from './routeFile';
 
 type Waypoint = {
   id: number;
   latitude: number;
   longitude: number;
 };
-
-type Route = {
-  geometry: { type: 'LineString'; coordinates: [number, number][] };
-  distance: number;
-  duration: number;
-  instructions: Instruction[];
-};
-
-type Instruction = {
-  text: string;
-  type: string;
-  location: [number, number];
-  distanceFromStart: number;
-  distanceToNext: number;
-  warning: boolean;
-  tulip: Tulip | null;
-  diagramReason?: string | null;
-};
-
-function isRoute(value: unknown): value is Route {
-  if (typeof value !== 'object' || value === null || !('geometry' in value) ||
-    !('distance' in value) || !('duration' in value) || !('instructions' in value)) return false;
-  const { geometry, distance, duration, instructions } = value;
-  if (typeof geometry !== 'object' || geometry === null ||
-    !('type' in geometry) || geometry.type !== 'LineString' ||
-    !('coordinates' in geometry) || !Array.isArray(geometry.coordinates) ||
-    geometry.coordinates.length < 2) return false;
-  return geometry.coordinates.every((point: unknown) =>
-    Array.isArray(point) && point.length === 2 &&
-    typeof point[0] === 'number' && Number.isFinite(point[0]) && point[0] >= -180 && point[0] <= 180 &&
-    typeof point[1] === 'number' && Number.isFinite(point[1]) && point[1] >= -90 && point[1] <= 90) &&
-    typeof distance === 'number' && Number.isFinite(distance) && distance >= 0 &&
-    typeof duration === 'number' && Number.isFinite(duration) && duration >= 0 &&
-    Array.isArray(instructions) && instructions.length > 0 && instructions.every((item: unknown) => {
-      if (typeof item !== 'object' || item === null ||
-        !('text' in item) || typeof item.text !== 'string' ||
-        !('type' in item) || typeof item.type !== 'string' ||
-        !('warning' in item) || typeof item.warning !== 'boolean' ||
-        !('tulip' in item) || (item.tulip !== null && !isTulip(item.tulip)) ||
-        ('diagramReason' in item && item.diagramReason !== null && typeof item.diagramReason !== 'string') ||
-        !('distanceFromStart' in item) || typeof item.distanceFromStart !== 'number' ||
-        !Number.isFinite(item.distanceFromStart) || item.distanceFromStart < 0 ||
-        !('distanceToNext' in item) || typeof item.distanceToNext !== 'number' ||
-        !Number.isFinite(item.distanceToNext) || item.distanceToNext < 0 ||
-        !('location' in item) || !Array.isArray(item.location) || item.location.length !== 2) return false;
-      return typeof item.location[0] === 'number' && Number.isFinite(item.location[0]) &&
-        item.location[0] >= -180 && item.location[0] <= 180 &&
-        typeof item.location[1] === 'number' && Number.isFinite(item.location[1]) &&
-        item.location[1] >= -90 && item.location[1] <= 90;
-    });
-}
 
 function MapClicks({ onAdd }: { onAdd: (latitude: number, longitude: number) => void }) {
   useMapEvents({
@@ -70,6 +20,17 @@ function MapClicks({ onAdd }: { onAdd: (latitude: number, longitude: number) => 
     },
   });
 
+  return null;
+}
+
+function FitImportedRoute({ route, waypoints }: { route: Route | null; waypoints: Waypoint[] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (route) map.fitBounds([
+      ...route.geometry.coordinates.map(([lng, lat]): [number, number] => [lat, lng]),
+      ...waypoints.map(({ latitude, longitude }): [number, number] => [latitude, longitude]),
+    ], { padding: [30, 30], maxZoom: 16 });
+  }, [map, route, waypoints]);
   return null;
 }
 
@@ -101,22 +62,67 @@ function App() {
   const listRef = useRef<HTMLOListElement>(null);
   const dragRef = useRef<{ id: number; pointerId: number } | null>(null);
   const requestRef = useRef<AbortController | null>(null);
+  const importRef = useRef(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [route, setRoute] = useState<Route | null>(null);
   const [routeError, setRouteError] = useState('');
   const [calculating, setCalculating] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [importedRoute, setImportedRoute] = useState<Route | null>(null);
 
   function invalidateRoute() {
+    importRef.current++;
     dialogRef.current?.close();
     requestRef.current?.abort();
     requestRef.current = null;
     setCalculating(false);
     setRoute(null);
     setRouteError('');
+    setExportError('');
+    setImportedRoute(null);
+  }
+
+  async function importRoute(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    const token = ++importRef.current;
+    setImportError('');
+    try {
+      if (file.size > MAX_ROUTE_FILE_BYTES) throw new Error('Route files must be 10 MB or smaller.');
+      const saved = parseRouteFile(await file.text(), isTulip);
+      if (importRef.current !== token) return;
+      invalidateRoute();
+      const points = saved.waypoints.map(({ latitude, longitude }) => ({ id: nextId.current++, latitude, longitude }));
+      setWaypoints(points);
+      setRoute(saved.route);
+      setImportedRoute(saved.route);
+      setAnnouncement('Route and waypoints loaded.');
+    } catch (error) {
+      if (importRef.current === token) setImportError(error instanceof Error ? error.message : 'Could not read the route file.');
+    }
+  }
+
+  function exportRoute() {
+    if (!route) return;
+    const blob = new Blob([serializeRoute(route, waypoints)], { type: 'application/json' });
+    if (blob.size > MAX_ROUTE_FILE_BYTES) {
+      setExportError('This route is too large to export as a JSON file (maximum 10 MB).');
+      return;
+    }
+    setExportError('');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'rally-route.json';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function calculateRoute() {
     if (waypoints.length < 2 || waypoints.length > 50 || calculating) return;
+    importRef.current++;
     const controller = new AbortController();
     requestRef.current = controller;
     setCalculating(true);
@@ -140,7 +146,7 @@ function App() {
           ? data.error : 'The route could not be calculated.';
         throw new Error(message);
       }
-      if (!isRoute(data)) throw new Error('The route API returned invalid data.');
+      if (!isRoute(data, isTulip)) throw new Error('The route API returned invalid data.');
       if (requestRef.current === controller) setRoute(data);
     } catch (error) {
       if (requestRef.current === controller) {
@@ -325,6 +331,12 @@ function App() {
             )}
           </div>
 
+          <div className="import-route">
+            <label htmlFor="route-file">Load saved route</label>
+            <input id="route-file" type="file" accept=".json,application/json" onChange={importRoute} />
+            {importError && <p className="error" role="alert">{importError}</p>}
+          </div>
+
           <form className="coordinate-form" onSubmit={addCoordinates} noValidate>
             <h2>Add coordinates</h2>
             <p>Enter decimal degrees to add a point without using the map.</p>
@@ -345,7 +357,7 @@ function App() {
           </form>
 
           <p className="notice">
-            Waypoints and routes are temporary. Saving and PDF export are not available yet.
+            Routes are stored in memory until you export them.
           </p>
         </section>
 
@@ -358,6 +370,7 @@ function App() {
               eventHandlers={{ tileerror: () => setTileError(true) }}
             />
             <MapClicks onAdd={addWaypoint} />
+            <FitImportedRoute route={importedRoute} waypoints={waypoints} />
             {route && (
               <Polyline positions={route.geometry.coordinates.map(([lng, lat]) => [lat, lng])}
                 pathOptions={{ color: '#b04e29', weight: 5, opacity: 0.85 }} interactive={false} />
@@ -383,8 +396,24 @@ function App() {
       <dialog ref={dialogRef} aria-labelledby="instructions-title">
         <div className="dialog-heading">
           <h2 id="instructions-title">Route instructions</h2>
-          <form method="dialog"><button className="dialog-close" autoFocus>Close</button></form>
+          <div className="dialog-actions">
+            <details className="export-menu">
+              <summary>Export</summary>
+              <div>
+                <button type="button" onClick={(event) => {
+                  event.currentTarget.closest('details')?.removeAttribute('open');
+                  exportRoute();
+                }}>JSON</button>
+                <button type="button" onClick={(event) => {
+                  event.currentTarget.closest('details')?.removeAttribute('open');
+                  window.print();
+                }}>PDF / Print</button>
+              </div>
+            </details>
+            <form method="dialog"><button className="dialog-close" autoFocus>Close</button></form>
+          </div>
         </div>
+        {exportError && <p className="export-error" role="alert">{exportError}</p>}
         <p>Partial distances are measured from the previous instruction.</p>
         <div className="roadbook-scroll" role="region" aria-label="Route instructions table" tabIndex={0}>
           <table className="roadbook-table">

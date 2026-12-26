@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { isRoute, parseRouteFile, serializeRoute } from '../.test-build/routeFile.js';
+
+const isTulip = (value) => typeof value === 'object' && value !== null && value.kind === 'marker';
+const waypoints = [{ latitude: 52, longitude: 5 }, { latitude: 52.1, longitude: 5.1 }];
+const route = {
+  geometry: { type: 'LineString', coordinates: [[5, 52], [5.1, 52.1]] },
+  distance: 1000, duration: 100,
+  instructions: [
+    { type: 'depart', text: 'Start.', location: [5, 52], distanceFromStart: 0, distanceToNext: 1000,
+      warning: false, tulip: { kind: 'marker', marker: 'start', turnAngle: 0 }, diagramReason: null },
+    { type: 'arrive', text: 'Finish.', location: [5.1, 52.1], distanceFromStart: 1000, distanceToNext: 0,
+      warning: false, tulip: null, diagramReason: 'Diagram unavailable.' },
+  ],
+};
+
+test('export and import preserve waypoints, route, instructions, diagrams and warnings', () => {
+  const json = serializeRoute(route, waypoints.map((point, id) => ({ ...point, id })));
+  const result = parseRouteFile(json, isTulip);
+  assert.deepEqual(result, { format: 'rally-navigation-route', version: 1, waypoints, route });
+});
+
+test('rejects invalid files, unsupported versions and malformed route data', () => {
+  assert.throws(() => parseRouteFile('{', isTulip), /not valid JSON/);
+  const saved = JSON.parse(serializeRoute(route, waypoints));
+  assert.throws(() => parseRouteFile(JSON.stringify({ ...saved, version: 2 }), isTulip), /not a supported/);
+  assert.throws(() => parseRouteFile(JSON.stringify({ ...saved, waypoints: [{ latitude: 91, longitude: 5 }, waypoints[1]] }), isTulip), /invalid or incomplete/);
+  assert.throws(() => parseRouteFile(JSON.stringify({ ...saved, waypoints: [waypoints[0]] }), isTulip), /invalid or incomplete/);
+  const broken = structuredClone(saved);
+  broken.route.instructions[0].tulip = { kind: 'bad' };
+  assert.throws(() => parseRouteFile(JSON.stringify(broken), isTulip), /invalid or incomplete/);
+  broken.route.instructions[0].tulip = null;
+  broken.route.geometry.coordinates[0][0] = 181;
+  assert.equal(isRoute(broken.route, isTulip), false);
+});

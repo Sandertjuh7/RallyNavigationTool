@@ -103,6 +103,10 @@ p { line-height: 1.5; }
 .route-controls p { font-size: 13px; margin: 8px 0 0; }
 .route-help { color: #718078; }
 .route-controls .error { color: #a3322b; }
+.import-route { margin-top: 20px; font-size: 13px; }
+.import-route label { display: block; font-weight: 700; margin-bottom: 8px; }
+.import-route input { max-width: 100%; }
+.import-route .error { color: #a3322b; }
 .instructions-button {
   width: 100%; margin-top: 10px; padding: 9px; border: 1px solid #264c3b;
   border-radius: 7px; background: white; color: #264c3b; font-weight: 700;
@@ -115,7 +119,21 @@ dialog::backdrop { background: #10251eb3; }
 dialog p { color: #718078; font-size: 13px; }
 dialog .roadbook-notice { color: #454c48; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+dialog .export-error { color: #a3322b; }
+.dialog-actions { display: flex; align-items: center; gap: 8px; }
 .dialog-close { border: 1px solid #cfdad0; border-radius: 7px; padding: 7px 12px; background: white; }
+.export-menu { position: relative; }
+.export-menu summary {
+  cursor: pointer; border: 1px solid #cfdad0; border-radius: 7px; padding: 7px 12px;
+  background: white; font-size: 13px;
+}
+.export-menu > div {
+  position: absolute; z-index: 1; right: 0; min-width: 130px; background: white;
+  border: 1px solid #cfdad0; border-radius: 7px; box-shadow: 0 4px 12px #0002;
+}
+.export-menu button { display: block; width: 100%; padding: 9px 12px; border: 0; background: white; text-align: left; }
+.export-menu button:hover { background: #eef3ed; }
+.export-menu summary:focus-visible { outline: 3px solid #e19d46; outline-offset: 2px; }
 .roadbook-scroll { overflow-x: auto; }
 .roadbook-scroll:focus-visible { outline: 3px solid #e19d46; outline-offset: 2px; }
 .roadbook-table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 13px; }
@@ -165,4 +183,21 @@ dialog .roadbook-notice { color: #454c48; }
   .map-panel { flex: none; height: 50vh; min-height: 320px; }
   .sidebar { width: auto; flex: none; border-right: 0; padding: 24px 20px; }
   .map-hint { top: 16px; max-width: 75%; white-space: normal; text-align: center; }
+}
+@media print {
+  @page { size: A4; margin: 12mm; }
+  .app > .topbar, .app > .workspace, .dialog-actions, .export-error { display: none !important; }
+  .app { display: block; min-height: 0; }
+  dialog[open] {
+    display: block; position: static; width: 100%; max-width: none; max-height: none;
+    overflow: visible; margin: 0; padding: 0; border: 0; box-shadow: none;
+  }
+  dialog::backdrop { display: none; }
+  .roadbook-scroll { overflow: visible; }
+  .roadbook-table { width: 100%; min-width: 0; font-size: 10px; }
+  .roadbook-table th, .roadbook-table td { padding: 4px; }
+  .roadbook-table thead { display: table-header-group; }
+  .roadbook-table tr { break-inside: avoid; }
+  .roadbook-table .diagram-cell { width: 70px; height: 65px; }
+  .tulip-diagram { width: 65px; height: 65px; }
 }

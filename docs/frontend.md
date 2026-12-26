@@ -53,8 +53,16 @@ The development proxy is not a production server configuration.
   is the route's total distance minus the cumulative step distance, limited
   to zero to account for provider rounding. Close the popup with the
   **Close** button or Escape. Unrecognized maneuvers are marked for verification.
-- Waypoints and routes are held in memory only and are lost on reload.
-  Saving and PDF export are not implemented yet. See
+- In the instructions popup, **Export > JSON** downloads the route, ordered
+  waypoints, instructions and diagrams. **Export > PDF / Print** opens the
+  browser print dialog: choose a printer or **Save as PDF**. The print layout
+  contains the instructions and diagrams, not the map.
+- Use **Load saved route** in the sidebar to restore an exported JSON file,
+  including waypoints and instructions, without requesting a new route. An
+  invalid or unsupported file leaves the current route unchanged. Files are
+  limited to 10 MB for both import and export. Imported data can be out of
+  date; check it before driving.
+- Routes remain in memory until exported and are lost on reload. See
   [tulip-generator.md](tulip-generator.md) for diagram limitations.
 
 OSRM may snap selected points to nearby roads; check the resulting route and
@@ -72,6 +80,9 @@ order. Changes to the waypoints clear the route and cancel an in-flight
 request so an outdated result is not shown. See [api.md](api.md) for the
 endpoint contract and units. The instructions popup uses the instructions
 returned with the route; opening it does not make another API request.
+JSON exports use a `rally-navigation-route` format identifier and version 1;
+they contain the route response and waypoint coordinates. Import validates
+both using the same route validation used for API responses.
 
 The preview loads tiles from OpenStreetMap's public tile service and shows
 OpenStreetMap and OSRM attribution on the map. Review the
