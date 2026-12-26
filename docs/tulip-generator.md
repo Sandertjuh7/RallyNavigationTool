@@ -40,8 +40,10 @@ Consecutive OSRM roundabout entry and exit steps are combined. The API uses
 Overpass to reconstruct a closed ring and connected roads, using the OSRM
 route to identify entry, exit, and traversal direction. If these cannot be
 matched reliably, no diagram is shown and the reason is reported. The
-roundabout ring and arms are resized independently for legibility and are
-not to scale. Where OSM tags and geometry support it, opposite carriageways
+roundabout is shown as a circle with straight radial arms at the approximate
+positions where mapped roads connect; it is not to scale and does not depict
+road curvature. Roads sharing a connection may be spread apart slightly for
+legibility. Where OSM tags and geometry support it, opposite carriageways
 may be represented by one schematic line; uncertain pairs remain separate.
 Nearby lines may represent separate roads or unmerged carriageways.
 

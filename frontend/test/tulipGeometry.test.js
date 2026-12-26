@@ -16,7 +16,7 @@ test('mapped roundabouts keep a small ring and readable arms at different map sc
     for (const path of geometry.arms) near(Math.hypot(path.at(-1)[0] - path[0][0], path.at(-1)[1] - path[0][1]), 17);
     const entry = geometry.arms[geometry.entryArm];
     const projected = roundaboutProjection([...geometry.ring, ...geometry.arms.flat()], entry.at(-1), entry.at(-2), 1);
-    near(Math.hypot(projected.points[0][0] - projected.points[2][0], projected.points[0][1] - projected.points[2][1]), 28);
+    near(Math.hypot(projected.points[0][0] - projected.points[32][0], projected.points[0][1] - projected.points[32][1]), 28);
   }
 });
 
@@ -33,7 +33,33 @@ test('paired carriageways become one line without losing the entry or exit', () 
   assert.equal(geometry.arms.length, 3);
   assert.equal(geometry.entryArm, 0);
   assert.equal(geometry.exitArm, 1);
-  near(geometry.arms[0][0][0], (geometry.ring[0][0] + geometry.ring[1][0]) / 2);
+  near(Math.hypot(...geometry.arms[0][0]), 14);
+  assert.ok(geometry.arms[0][0][0] > 0);
+});
+
+test('roundabout arms are straight radial lines and shared-node roads stay distinct', () => {
+  const ring = [[0, -10], [10, 0], [0, 10], [-10, 0]];
+  const arm = (ringIndex, points) => ({ ringIndex, points });
+  const geometry = mappedRoundaboutGeometry({
+    ring, arms: [
+      arm(0, [[0, -14], [1, -17], [3, -20], [5, -23], [7, -25], [9, -27]]),
+      arm(1, [[14, 1], [17, 3], [20, 6], [23, 8], [26, 10], [29, 12]]),
+      arm(1, [[14, -1], [17, -3], [20, -6], [23, -8], [26, -10], [29, -12]]),
+      arm(2, [[0, 14], [0, 18], [0, 22], [0, 26], [0, 30], [0, 34]]),
+    ], entryArm: 0, exitArm: 1,
+  });
+  assert.equal(geometry.arms.length, 4);
+  for (const [start, end] of geometry.arms) {
+    near(Math.hypot(...start), 14);
+    near(Math.hypot(...end), 31);
+    near(start[0] * end[1] - start[1] * end[0], 0);
+  }
+  assert.notDeepEqual(geometry.arms[1][0], geometry.arms[2][0]);
+  assert.ok(geometry.arms[1][0][1] > geometry.arms[2][0][1]);
+  const start = geometry.arms[geometry.entryArm].at(-1);
+  const next = geometry.arms[geometry.entryArm][0];
+  const projected = roundaboutProjection([...geometry.ring, ...geometry.arms.flat()], start, next, 1);
+  assert.ok(projected.points.every(([x, y]) => x >= 10 - 1e-8 && x <= 90 + 1e-8 && y >= 10 - 1e-8 && y <= 90 + 1e-8));
 });
 
 test('roundabout projection keeps right-hand roads on the right and within the diagram', () => {

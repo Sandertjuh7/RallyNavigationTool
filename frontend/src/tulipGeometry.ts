@@ -31,16 +31,20 @@ export function mappedRoundaboutGeometry(topology: RoundaboutTopology): {
   const xs = topology.ring.map(([x]) => x);
   const ys = topology.ring.map(([, y]) => y);
   const center: [number, number] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
-  const radius = Math.max(...topology.ring.map(([x, y]) => Math.hypot(x - center[0], y - center[1])), 0.01);
-  const ring = topology.ring.map(([x, y]) => [(x - center[0]) * 14 / radius, (y - center[1]) * 14 / radius] as [number, number]);
+  const ring = Array.from({ length: 64 }, (_, index) => {
+    const angle = 2 * Math.PI * index / 64;
+    return [14 * Math.cos(angle), 14 * Math.sin(angle)] as [number, number];
+  });
   const paths = topology.arms.map((arm) => {
     const origin = topology.ring[arm.ringIndex];
-    const root = ring[arm.ringIndex];
-    const length = Math.max(Math.hypot(arm.points.at(-1)![0] - origin[0], arm.points.at(-1)![1] - origin[1]), 0.01);
-    return [root, ...arm.points.map(([x, y]) => [
-      root[0] + (x - origin[0]) * 17 / length,
-      root[1] + (y - origin[1]) * 17 / length,
-    ] as [number, number])];
+    let dx = origin[0] - center[0];
+    let dy = origin[1] - center[1];
+    if (Math.hypot(dx, dy) < 0.01) {
+      dx = arm.points[0][0] - origin[0];
+      dy = arm.points[0][1] - origin[1];
+    }
+    const length = Math.hypot(dx, dy) || 1;
+    return [[14 * dx / length, 14 * dy / length], [31 * dx / length, 31 * dy / length]] as [number, number][];
   });
   const paired = new Map<number, number>();
   for (const [a, b] of topology.pairedArms ?? []) {
@@ -56,9 +60,38 @@ export function mappedRoundaboutGeometry(topology: RoundaboutTopology): {
       return;
     }
     indices.set(index, arms.length);
-    arms.push(partner === undefined ? path : path.map(([x, y], i) => [
-      (x + paths[partner][i][0]) / 2, (y + paths[partner][i][1]) / 2,
-    ]));
+    if (partner === undefined) {
+      arms.push(path);
+    } else {
+      const x = path[0][0] + paths[partner][0][0];
+      const y = path[0][1] + paths[partner][0][1];
+      const length = Math.hypot(x, y);
+      const direction = length > 0.01 ? [x / length, y / length] : [path[0][0] / 14, path[0][1] / 14];
+      arms.push([[direction[0] * 14, direction[1] * 14], [direction[0] * 31, direction[1] * 31]]);
+    }
+  });
+  const grouped = new Set<number>();
+  arms.forEach((arm, index) => {
+    if (grouped.has(index)) return;
+    const same = arms.flatMap((other, otherIndex) =>
+      Math.hypot(other[0][0] - arm[0][0], other[0][1] - arm[0][1]) < 0.001 ? [otherIndex] : []);
+    same.forEach((i) => grouped.add(i));
+    if (same.length < 2) return;
+    const base = Math.atan2(arm[0][1], arm[0][0]);
+    const relativeDirection = (displayIndex: number) => {
+      const originalIndex = [...indices].find(([, value]) => value === displayIndex)![0];
+      const original = topology.arms[originalIndex];
+      const origin = topology.ring[original.ringIndex];
+      const end = original.points.at(-1)!;
+      const direction = Math.atan2(end[1] - origin[1], end[0] - origin[0]);
+      return Math.atan2(Math.sin(direction - base), Math.cos(direction - base));
+    };
+    same.sort((a, b) => relativeDirection(a) - relativeDirection(b));
+    same.forEach((i, position) => {
+      const angle = base + (position - (same.length - 1) / 2) * Math.PI / 18;
+      arms[i] = [[14 * Math.cos(angle), 14 * Math.sin(angle)],
+        [31 * Math.cos(angle), 31 * Math.sin(angle)]];
+    });
   });
   return { ring, arms, entryArm: indices.get(topology.entryArm)!, exitArm: indices.get(topology.exitArm)! };
 }

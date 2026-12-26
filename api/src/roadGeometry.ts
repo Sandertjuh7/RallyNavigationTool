@@ -199,7 +199,7 @@ export function roundaboutTopology(
   entry: Coordinate, exit: Coordinate, bearingBefore: number, bearingAfter: number, ways: Way[],
   routeGeometry?: Coordinate[],
 ): RoundaboutTopology | null {
-  const ringWays = ways.filter((way) => way.tags?.junction === 'roundabout' || way.tags?.highway === 'circular');
+  const ringWays = ways.filter((way) => way.tags?.junction === 'roundabout' || way.tags?.junction === 'circular');
   if (!ringWays.length) return null;
   const locations = new Map<number, Coordinate>();
   const allNeighbors = new Map<number, Set<number>>();
@@ -221,7 +221,8 @@ export function roundaboutTopology(
       }
     }
   }
-  const candidates = [...ringNeighbors.keys()];
+  const candidates = [...ringNeighbors.keys()].filter((node) =>
+    [...(allNeighbors.get(node) ?? [])].some((neighbor) => !ringNeighbors.get(node)?.has(neighbor)));
   const start = nearestNode(entry, candidates, locations);
   if (start === null) return null;
   const component = new Set<number>();
@@ -234,7 +235,7 @@ export function roundaboutTopology(
   }
   if (component.size < 4 || component.size > 256 ||
     [...component].some((node) => ringNeighbors.get(node)?.size !== 2)) return null;
-  const exitNode = nearestNode(exit, [...component], locations);
+  const exitNode = nearestNode(exit, candidates.filter((node) => component.has(node)), locations);
   if (exitNode === null || exitNode === start) return null;
   const adjacent = [...ringNeighbors.get(start)!];
   const routeNext = (first: number): number[] => {
@@ -438,7 +439,7 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
     delete tulip.routeIntersections;
     if (!topology) instruction.tulip = null;
     instruction.diagramReason = topology
-      ? 'Overpass roundabout context is experimental; verify every exit on the map.'
+      ? 'Schematic roundabout: nearby lines may be separate roads or unmerged carriageways; verify every exit on the map.'
       : index >= MAX_JUNCTIONS
         ? 'Overpass roundabout geometry lookup limit reached.'
         : `Overpass: ${failure ?? 'The roundabout ring or its connecting roads could not be matched reliably.'}`;

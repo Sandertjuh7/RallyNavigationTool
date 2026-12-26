@@ -147,6 +147,20 @@ test('builds a roundabout ring with skipped exits and matches selected entry and
   assert.ok(Math.abs(Math.hypot(shortArm.points[5][0] - shortArm.points[0][0],
     shortArm.points[5][1] - shortArm.points[0][1]) - 10) < 0.01);
   assert.ok(topology.arms.every((arm) => arm.points.length === 6));
+  ways[0].tags = { junction: 'circular', highway: 'residential' };
+  assert.ok(roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing, ways, ringPoints.slice(0, 4)));
+  ways[0].nodes.splice(1, 0, 999);
+  ways[0].geometry.splice(1, 0, [
+    ringPoints[0][0] + (ringPoints[1][0] - ringPoints[0][0]) * 0.02,
+    ringPoints[0][1] + (ringPoints[1][1] - ringPoints[0][1]) * 0.02,
+  ]);
+  assert.ok(roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing, ways, ringPoints.slice(0, 4)));
+  addExit(1, 0);
+  const ambiguousEntry: [number, number] = [
+    (ringPoints[0][0] + ringPoints[1][0]) / 2,
+    (ringPoints[0][1] + ringPoints[1][1]) / 2,
+  ];
+  assert.equal(roundaboutTopology(ambiguousEntry, ringPoints[3], entryBearing, exitBearing, ways, ringPoints.slice(0, 4)), null);
 });
 
 test('identifies only unambiguous opposite one-way carriageways as a single road', () => {

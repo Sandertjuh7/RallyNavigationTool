@@ -41,8 +41,8 @@ The development proxy is not a production server configuration.
   an explanation when available, with a generic warning for older API versions.
   On the Overpass-only experiment, intersection and roundabout diagrams use
   mapped Overpass roads; diagrams are unavailable when matching is uncertain.
-  U-turn diagrams are unavailable. Roundabout rings are schematic and
-  supported opposite carriageways may be shown as one line. These diagrams
+  U-turn diagrams are unavailable. Roundabouts use a schematic circle and
+  straight radial roads; supported opposite carriageways may be shown as one line. These diagrams
   remain experimental, so verify every exit before producing a roadbook.
   The first partial distance is zero.
   Distances are displayed in kilometres to two decimal places. Distance to go
