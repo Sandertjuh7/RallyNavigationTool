@@ -14,6 +14,7 @@ const ARM_LENGTH = 24;
 const ARM_SEGMENTS = 6;
 const MAX_JUNCTIONS = 40;
 const MAX_RESPONSE_BYTES = 2_000_000;
+const NON_ROAD_HIGHWAYS = new Set(['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway']);
 
 export type RoundaboutTopology = NonNullable<Extract<Instruction['tulip'], { kind: 'roundabout' }>['topology']>;
 
@@ -38,6 +39,10 @@ function distance(a: Coordinate, b: Coordinate): number {
 
 function difference(a: number, b: number): number {
   return Math.abs(((a - b + 540) % 360) - 180);
+}
+
+function isDiagramRoad(way: Way): boolean {
+  return typeof way.tags?.highway !== 'string' || !NON_ROAD_HIGHWAYS.has(way.tags.highway);
 }
 
 // Samples are metres east/north, outward from the junction.
@@ -106,7 +111,7 @@ function parseWays(data: unknown): Way[] | null {
 function osmArmCandidates(origin: Coordinate, ways: Way[]): { bearing: number; coordinates: Coordinate[] }[] | null {
   const locations = new Map<number, Coordinate>();
   const neighbors = new Map<number, Set<number>>();
-  for (const way of ways) for (let i = 0; i < way.nodes.length; i++) {
+  for (const way of ways.filter(isDiagramRoad)) for (let i = 0; i < way.nodes.length; i++) {
     const node = way.nodes[i];
     const known = locations.get(node);
     if (known && distance(offset(known, way.geometry[i]), [0, 0]) > 0.2) {
@@ -210,6 +215,7 @@ export function roundaboutTopology(
   entry: Coordinate, exit: Coordinate, bearingBefore: number, bearingAfter: number, ways: Way[],
   routeGeometry?: Coordinate[],
 ): RoundaboutTopology | null {
+  ways = ways.filter(isDiagramRoad);
   const ringWays = ways.filter((way) => way.tags?.junction === 'roundabout' || way.tags?.junction === 'circular');
   if (!ringWays.length) return null;
   const locations = new Map<number, Coordinate>();
@@ -326,7 +332,7 @@ export function roundaboutTopology(
       armWays.push(identity);
       const roadNeighbors = new Map<number, Set<number>>();
       for (const way of ways) {
-        if (ringIds.has(way.id!) || ['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway'].includes(String(way.tags?.highway))) continue;
+        if (ringIds.has(way.id!)) continue;
         const name = typeof way.tags?.name === 'string' ? way.tags.name.trim().toLowerCase() : undefined;
         const ref = typeof way.tags?.ref === 'string' ? way.tags.ref.trim().toLowerCase() : undefined;
         if (!((identity.name && identity.name === name) || (identity.ref && identity.ref === ref))) continue;

@@ -102,7 +102,10 @@ test('uses Overpass geometry for all junction arms and reports provider failure'
     { type: 'way', nodes: [1, 6, 7], geometry: [geometry(0, 0), geometry(0, -10), geometry(-4, -30)] },
     { type: 'way', nodes: [1, 8, 9], geometry: [geometry(0, 0), geometry(-10, 0), geometry(-30, 4)] },
   ] };
-  overpassBody = roads;
+  overpassBody = { elements: [...roads.elements,
+    { type: 'way', nodes: [1, 50], geometry: [geometry(0, 0), geometry(-20, 20)], tags: { highway: 'footway' } },
+    { type: 'way', nodes: [5, 51], geometry: [geometry(10, 0), geometry(10, 20)], tags: { highway: 'cycleway' } },
+  ] };
   upstreamBody = validRoute;
   const response = await request({ waypoints: points });
   const body = await response.json() as { instructions: { tulip: { arms: { source: string; points: [number, number][] }[] }; diagramReason: string }[] };
@@ -195,6 +198,12 @@ test('returns a full roundabout ring and all matched exit roads from OSM', async
         geometry: points.map(([lon, lat]) => ({ lon, lat })),
         tags: { highway: 'residential' } };
     }),
+    ...['footway', 'cycleway'].map((highway, index) => ({
+      id: 50 + index, type: 'way', nodes: [101 + index, 500 + index],
+      geometry: [ring[1 + index], roadCoordinates(ring[1 + index], 30)[0]]
+        .map(([lon, lat]) => ({ lon, lat })),
+      tags: { highway },
+    })),
   ] };
   upstreamBody = { code: 'Ok', routes: [{
     geometry: { type: 'LineString', coordinates: [ring[0], ring[1], ring[2], ring[3]] },

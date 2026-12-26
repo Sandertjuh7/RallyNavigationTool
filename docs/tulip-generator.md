@@ -12,6 +12,12 @@ a printed roadbook. Physical roads are not necessarily legal exits; access
 restrictions, lane markings, and signage are not depicted. OSRM and Overpass
 may use different versions of OpenStreetMap.
 
+Ways tagged as cycleways, footways, paths, steps, pedestrian ways or
+bridleways are excluded from junction and roundabout diagrams. This relies on
+OSM tags and does not determine legal vehicle access: restricted physical
+roads can still appear. If a route bearing cannot be matched after filtering,
+the junction diagram remains unavailable rather than guessing.
+
 ## Junctions
 
 The API attempts Overpass diagrams for OSRM turns, continues, road-name

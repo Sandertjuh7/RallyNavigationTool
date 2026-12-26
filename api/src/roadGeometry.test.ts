@@ -52,6 +52,24 @@ test('includes Overpass-only arms and rejects ambiguous selected routes', () => 
     [...ways, { nodes: [1, 11, 12, 13], geometry: north }]), null);
 });
 
+test('excludes walking and cycling paths from junction arms and road tracing', () => {
+  const roads = [
+    { nodes: [1, 2, 3], geometry: [origin, point(0, 10), point(0, 30)], tags: { highway: 'residential' } },
+    { nodes: [1, 4], geometry: [origin, point(0, -30)], tags: { highway: 'service', access: 'private' } },
+    { nodes: [1, 5], geometry: [origin, point(30, 0)], tags: { highway: 'residential' } },
+  ];
+  const paths = ['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway'].map((highway, index) => ({
+    nodes: [1, 10 + index], geometry: [origin, point(-20, index + 10)], tags: { highway },
+  }));
+  paths.push({ nodes: [2, 30], geometry: [point(0, 10), point(20, 10)], tags: { highway: 'cycleway' } });
+  const result = overpassJunction(origin, { bearings: [0, 90, 180], incoming: 2, outgoing: 1 }, [...roads, ...paths]);
+  assert.ok(result);
+  assert.deepEqual(result.tulip.bearings, [0, 180, 90]);
+  assert.equal(result.shortArms, 0);
+  assert.ok(Math.abs(result.tulip.arms![0]!.points.at(-1)![1] - 24) < 0.01);
+  assert.equal(overpassJunction(origin, { bearings: [0, 180, 270], incoming: 1, outgoing: 2 }, [...roads, ...paths]), null);
+});
+
 test('matches left and right routes through Y, T, four-, five- and six-road junctions', () => {
   for (const bearings of [[30, 180, 330], [90, 180, 270], [0, 90, 180, 270],
     [0, 60, 120, 180, 270], [0, 50, 100, 180, 230, 280]]) {
@@ -212,6 +230,17 @@ test('builds a roundabout ring with skipped exits and matches selected entry and
   assert.ok(Math.abs(Math.hypot(shortArm.points[5][0] - shortArm.points[0][0],
     shortArm.points[5][1] - shortArm.points[0][1]) - 10) < 0.01);
   assert.ok(topology.arms.every((arm) => arm.points.length === 6));
+  const nonRoadWays = ['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway'].map((highway, index) => ({
+    id: 700 + index, nodes: [ringNodes[index], 800 + index],
+    geometry: [ringPoints[index], point(-40 - index, 40)], tags: { highway },
+  }));
+  const withoutPaths = roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing,
+    [...ways, ...nonRoadWays], ringPoints.slice(0, 4));
+  assert.deepEqual(withoutPaths, topology);
+  const pathOnlyExit = ways.map((way) => way.id === 13
+    ? { ...way, tags: { highway: 'cycleway' } } : way);
+  assert.equal(roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing,
+    pathOnlyExit, ringPoints.slice(0, 4)), null);
   ways[0].tags = { junction: 'circular', highway: 'residential' };
   assert.ok(roundaboutTopology(ringPoints[0], ringPoints[3], entryBearing, exitBearing, ways, ringPoints.slice(0, 4)));
   ways[0].nodes.splice(1, 0, 999);
