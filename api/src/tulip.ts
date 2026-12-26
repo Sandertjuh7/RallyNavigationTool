@@ -84,10 +84,11 @@ export function generateTulip(
   location: [number, number],
   intersections: unknown,
 ): TulipResult {
-  if (modifier === 'uturn' && ['turn', 'continue', 'end of road', 'fork', 'new name'].includes(type)) {
-    return { tulip: { kind: 'uturn' }, diagramReason: 'Schematic U-turn only; the side and surrounding roads are not verified.' };
+  if (modifier === 'uturn') {
+    return { tulip: null, diagramReason: 'Overpass U-turn diagrams are unavailable: the return road cannot be matched reliably.' };
   }
-  if (!['turn', 'continue', 'end of road', 'fork', 'new name'].includes(type)) {
+  if (!['turn', 'continue', 'end of road', 'fork', 'new name', 'merge',
+    'on ramp', 'off ramp', 'ramp', 'notification', 'roundabout turn'].includes(type)) {
     return { tulip: null, diagramReason: `Diagrams for ${type} maneuvers are not supported yet.` };
   }
   if (!Array.isArray(intersections) || !isRecord(intersections[0])) {
@@ -103,10 +104,6 @@ export function generateTulip(
       typeof bearing === 'number' && Number.isInteger(bearing) && bearing >= 0 && bearing < 360) ||
     new Set(junction.bearings).size !== junction.bearings.length) {
     return { tulip: null, diagramReason: 'The intersection has missing or invalid road bearings.' };
-  }
-  if (junction.bearings.length === 2 &&
-    (!['continue', 'new name'].includes(type) || modifier !== 'straight')) {
-    return { tulip: null, diagramReason: 'There are too few road bearings for this maneuver.' };
   }
   if (!Array.isArray(junction.entry) || junction.entry.length !== junction.bearings.length ||
     !junction.entry.every((entry: unknown) => typeof entry === 'boolean')) {

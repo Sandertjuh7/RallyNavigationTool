@@ -80,8 +80,8 @@ test('calculates route using ordered longitude,latitude coordinates and GeoJSON'
     instructions: [
       { type: 'depart', text: 'Start the route.', location: [5.2, 52.1], distanceFromStart: 0, distanceToNext: 200, warning: false, tulip: { kind: 'marker', marker: 'start', turnAngle: 0 }, diagramReason: null },
       { type: 'turn', text: 'Turn left onto Park Road.', location: [5.25, 52.15], distanceFromStart: 200, distanceToNext: 1000, warning: false,
-        tulip: { bearings: [0, 90, 180, 270], incoming: 2, outgoing: 3, arms: [null, null, null, null] },
-        diagramReason: 'Some roads could not be matched reliably. 4 arm(s) shown as straight bearing-only lines.' },
+        tulip: null,
+        diagramReason: 'Overpass roads could not all be matched reliably to the route intersection.' },
       { type: 'arrive', text: 'Arrive at the destination.', location: [5.3, 52.2], distanceFromStart: 1200, distanceToNext: 0, warning: false, tulip: { kind: 'marker', marker: 'finish', turnAngle: 0 }, diagramReason: null },
     ],
   });
@@ -89,18 +89,19 @@ test('calculates route using ordered longitude,latitude coordinates and GeoJSON'
   assert.match(overpassQuery, /around:50,52\.15,5\.25/);
 });
 
-test('enriches untaken arms from Overpass and reports provider failure as fallback', async () => {
+test('uses Overpass geometry for all junction arms and reports provider failure', async () => {
   const [lon, lat] = [5.25, 52.15];
   const geometry = (east: number, north: number) => ({
     lon: lon + east / (111320 * Math.cos(lat * Math.PI / 180)), lat: lat + north / 111320,
   });
-  overpassBody = { elements: [
+  const roads = { elements: [
     { type: 'way', nodes: [1, 2, 3], geometry: [geometry(0, 0), geometry(0, 10), geometry(4, 30)] },
     { type: 'way', nodes: [1, 4, 5], geometry: [geometry(0, 0), geometry(3, 0), geometry(10, 0)] },
     { type: 'way', nodes: [5, 10, 11], geometry: [geometry(10, 0), geometry(20, 2), geometry(30, 4)] },
     { type: 'way', nodes: [1, 6, 7], geometry: [geometry(0, 0), geometry(0, -10), geometry(-4, -30)] },
     { type: 'way', nodes: [1, 8, 9], geometry: [geometry(0, 0), geometry(-10, 0), geometry(-30, 4)] },
   ] };
+  overpassBody = roads;
   upstreamBody = validRoute;
   const response = await request({ waypoints: points });
   const body = await response.json() as { instructions: { tulip: { arms: { source: string; points: [number, number][] }[] }; diagramReason: string }[] };
@@ -110,11 +111,27 @@ test('enriches untaken arms from Overpass and reports provider failure as fallba
   assert.ok(body.instructions[1].tulip.arms[1].points[5][1] > 1);
   assert.match(body.instructions[1].diagramReason, /Experimental/);
 
+  for (const type of ['merge', 'on ramp', 'off ramp', 'roundabout turn']) {
+    const route = structuredClone(validRoute);
+    route.routes[0].legs[0].steps[1].maneuver.type = type;
+    upstreamBody = route;
+    const result = await request({ waypoints: points });
+    const data = await result.json() as typeof body;
+    assert.equal(result.status, 200);
+    assert.ok(data.instructions[1].tulip.arms.every((arm) => arm.source === 'openstreetmap'), type);
+  }
+  upstreamBody = validRoute;
+  overpassBody = { elements: roads.elements.slice(0, -1) };
+  const incomplete = await request({ waypoints: points });
+  const incompleteBody = await incomplete.json() as { instructions: { tulip: unknown; diagramReason: string }[] };
+  assert.equal(incompleteBody.instructions[1].tulip, null);
+  assert.match(incompleteBody.instructions[1].diagramReason, /could not all be matched/);
+  overpassBody = roads;
   overpassStatus = 503;
   const fallback = await request({ waypoints: points });
-  const fallbackBody = await fallback.json() as { instructions: { tulip: { arms: unknown[] }; diagramReason: string }[] };
+  const fallbackBody = await fallback.json() as { instructions: { tulip: unknown; diagramReason: string }[] };
   assert.equal(fallback.status, 200);
-  assert.deepEqual(fallbackBody.instructions[1].tulip.arms, [null, null, null, null]);
+  assert.equal(fallbackBody.instructions[1].tulip, null);
   assert.match(fallbackBody.instructions[1].diagramReason, /could not be retrieved/);
   overpassStatus = 200;
   overpassBody = { elements: [] };
@@ -173,26 +190,23 @@ test('returns a full roundabout ring and all matched exit roads from OSM', async
   }] };
   const response = await request({ waypoints: points });
   const body = await response.json() as { instructions: { tulip: {
-    topology?: { ring: unknown[]; arms: unknown[] }; combinedTopology?: { arms: unknown[] };
-    osrmPreview?: { arms: unknown[] }; sourcesWarning?: string;
+    topology?: { ring: unknown[]; arms: unknown[] }; combinedTopology?: unknown;
+    osrmPreview?: unknown;
   }; diagramReason: string }[] };
   assert.equal(response.status, 200);
   assert.ok(body.instructions[1].tulip, JSON.stringify(body.instructions));
   assert.equal(body.instructions[1].tulip.topology?.ring.length, 8);
   assert.equal(body.instructions[1].tulip.topology?.arms.length, 4);
-  assert.equal(body.instructions[1].tulip.osrmPreview?.arms.length, 1);
-  assert.equal(body.instructions[1].tulip.combinedTopology?.arms.length, 5);
-  assert.match(body.instructions[1].tulip.sourcesWarning ?? '', /Sources differ/);
+  assert.equal(body.instructions[1].tulip.osrmPreview, undefined);
+  assert.equal(body.instructions[1].tulip.combinedTopology, undefined);
   assert.match(body.instructions[1].diagramReason, /every exit/);
   assert.equal((overpassQuery.match(/way\(around:50/g) ?? []).length, 2);
   overpassBody = { elements: [] };
   const missingOverpass = await request({ waypoints: points });
-  const fallback = await missingOverpass.json() as typeof body;
+  const fallback = await missingOverpass.json() as { instructions: { tulip: unknown; diagramReason: string }[] };
   assert.equal(missingOverpass.status, 200);
-  assert.equal(fallback.instructions[1].tulip.topology, undefined);
-  assert.equal(fallback.instructions[1].tulip.combinedTopology, undefined);
-  assert.equal(fallback.instructions[1].tulip.osrmPreview?.arms.length, 1);
-  assert.match(fallback.instructions[1].tulip.sourcesWarning ?? '', /Combined and Overpass diagrams are unavailable/);
+  assert.equal(fallback.instructions[1].tulip, null);
+  assert.match(fallback.instructions[1].diagramReason, /Overpass/);
   upstreamBody = validRoute;
 });
 

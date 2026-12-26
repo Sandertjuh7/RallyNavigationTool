@@ -39,15 +39,12 @@ The development proxy is not a production server configuration.
   the preceding instruction, distance to go, and early tulip diagrams for
   supported junctions. Unavailable diagrams have empty direction cells and
   an explanation when available, with a generic warning for older API versions.
-  U-turns show a caution and a generic schematic, not the actual loop or
-  surrounding roads. On the roundabout-source-selector branch, choose Combined, Overpass, or
-  OSRM for each roundabout. Combined requires both sources; unavailable
-  choices are explicitly marked. OSRM only depicts the driven arc and
-  reported intersection arms. Mapped diagrams use a smaller schematic ring
-  and merge opposite carriageways into one line when road data supports it.
-  Choices are held in memory while the route is
-  displayed. These diagrams remain experimental, so verify every exit before
-  producing a roadbook. The first partial distance is zero.
+  On the Overpass-only experiment, intersection and roundabout diagrams use
+  mapped Overpass roads; diagrams are unavailable when matching is uncertain.
+  U-turn diagrams are unavailable. Roundabout rings are schematic and
+  supported opposite carriageways may be shown as one line. These diagrams
+  remain experimental, so verify every exit before producing a roadbook.
+  The first partial distance is zero.
   Distances are displayed in kilometres to two decimal places. Distance to go
   is the route's total distance minus the cumulative step distance, limited
   to zero to account for provider rounding. Close the popup with the

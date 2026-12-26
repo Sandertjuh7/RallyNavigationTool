@@ -14,7 +14,6 @@ test('preserves all OSRM bearings including restricted arms and route indices', 
 test('rejects missing, inconsistent, incomplete and unsupported situations', () => {
   for (const candidate of [
     undefined, [], [{ ...intersection, location: [5.1, 52] }],
-    [{ ...intersection, bearings: [0, 90], entry: [true, true], in: 0, out: 1 }],
     [{ ...intersection, bearings: [0, 90, 90, 270] }],
     [{ ...intersection, entry: [true] }],
     [{ ...intersection, out: 1 }],
@@ -28,7 +27,7 @@ test('rejects missing, inconsistent, incomplete and unsupported situations', () 
   }
   assert.equal(generateTulip('roundabout', 'left', location, [intersection]).tulip, null);
   assert.equal(generateTulip('depart', undefined, location, [intersection]).tulip, null);
-  assert.deepEqual(generateTulip('turn', 'uturn', location, [intersection]).tulip, { kind: 'uturn' });
+  assert.equal(generateTulip('turn', 'uturn', location, [intersection]).tulip, null);
 });
 
 test('renders only reported arms for straight road name changes and joining roads', () => {
@@ -38,7 +37,14 @@ test('renders only reported arms for straight road name changes and joining road
   const joiningRoad = { location, bearings: [0, 135, 180], entry: [true, true, false], in: 2, out: 0 };
   assert.deepEqual(generateTulip('new name', 'straight', location, [joiningRoad]).tulip,
     { bearings: [0, 135, 180], incoming: 2, outgoing: 0 });
-  assert.equal(generateTulip('turn', 'left', location, [twoRoads]).tulip, null);
+  assert.ok(generateTulip('turn', 'left', location, [twoRoads]).tulip);
+});
+
+test('accepts intersection details for ramps, merges, and other supported maneuvers', () => {
+  for (const type of ['merge', 'on ramp', 'off ramp', 'ramp', 'notification', 'roundabout turn']) {
+    assert.ok(generateTulip(type, 'right', location, [intersection]).tulip, type);
+    assert.equal(generateTulip(type, 'right', location, []).tulip, null);
+  }
 });
 
 test('explains why junction diagrams are unavailable', () => {

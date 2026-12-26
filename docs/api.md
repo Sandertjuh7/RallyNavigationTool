@@ -117,16 +117,14 @@ are preserved. `location` uses `[longitude, latitude]`;
 `distanceFromStart` and `distanceToNext` are metres along the route, derived
 from OSRM step distances. `type` is the OSRM maneuver type or `checkpoint`.
 A `warning` of `true` means the maneuver or diagram requires verification,
-including incomplete roundabout previews; unknown turns are not silently invented. `tulip`
+including experimental road diagrams; unknown turns are not silently invented. `tulip`
 is diagram data or `null` when no diagram is available. `diagramReason` is
 `null` or a human-readable explanation of why a diagram is unavailable or
 incomplete; see
 the [tulip generator documentation](tulip-generator.md).
-On the source-selector experiment, a roundabout tulip may contain `topology`
-(Overpass), `osrmPreview` (the driven OSRM arc and reported arms),
-`combinedTopology` (when both sources are available, even if some roads
-could not be matched), and `sourcesWarning`.
-Missing variants are unavailable, not empty roundabouts.
+On the Overpass-only intersection experiment, road diagrams use Overpass
+geometry and OSRM route matching. A roundabout tulip contains `topology`;
+unmatched or unavailable diagrams are `null` with an explanation.
 Mapped topologies may also include `pairedArms`, pairs of arm indices that
 can be displayed as a single schematic road; the original arms remain in
 the response.

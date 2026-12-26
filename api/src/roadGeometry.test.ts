@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { matchOsmArms, roundaboutTopology, routeArm } from './roadGeometry.js';
+import { matchOsmArms, overpassJunction, roundaboutTopology, routeArm } from './roadGeometry.js';
 import { generateInstructions } from './instructions.js';
 
 const origin: [number, number] = [5, 52];
@@ -33,6 +33,22 @@ test('matches unselected OSM road shapes uniquely by node and bearing', () => {
   assert.ok((arms[1]?.points[5][1] ?? 0) > 0);
   assert.equal(matchOsmArms(origin, tulip, [...ways, { nodes: [1, 11, 12, 13], geometry: east }])[1], null);
   assert.ok(matchOsmArms(origin, tulip, [...ways, { nodes: [99, 100], geometry: [point(2, 0), point(30, 0)] }]).every((arm) => arm === null));
+});
+
+test('includes Overpass-only arms and rejects ambiguous selected routes', () => {
+  const ways = [
+    { nodes: [1, 2, 3, 4], geometry: north },
+    { nodes: [1, 5, 6, 7], geometry: south },
+    { nodes: [1, 8, 9, 10], geometry: east },
+  ];
+  const mapped = overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 }, ways);
+  assert.ok(mapped);
+  assert.equal(mapped.arms?.length, 3);
+  assert.ok(mapped.arms?.every((arm) => arm?.source === 'openstreetmap'));
+  assert.ok(Math.abs(mapped.bearings[mapped.incoming] - 180) < 20);
+  assert.ok(mapped.bearings.some((value) => value === 90));
+  assert.equal(overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 },
+    [...ways, { nodes: [1, 11, 12, 13], geometry: north }]), null);
 });
 
 test('follows an untaken road across split ways and nearby shape nodes', () => {
@@ -167,7 +183,7 @@ test('identifies only unambiguous opposite one-way carriageways as a single road
   assert.equal(get()?.pairedArms, undefined);
 });
 
-test('uses the preceding and current OSRM step for selected arms', () => {
+test('does not use OSRM step shapes for selected arms', () => {
   const result = generateInstructions([{ steps: [
     { distance: 30, maneuver: { type: 'depart', location: south.at(-1), bearing_after: 0 },
       geometry: { type: 'LineString', coordinates: [...south].reverse() } },
@@ -178,5 +194,5 @@ test('uses the preceding and current OSRM step for selected arms', () => {
   ] }], 2);
   const junction = result?.[1].tulip;
   assert.ok(junction && !('kind' in junction));
-  assert.deepEqual(junction.arms?.map((arm) => arm?.source ?? null), ['osrm', null, 'osrm']);
+  assert.equal(junction.arms, undefined);
 });

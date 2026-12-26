@@ -21,9 +21,9 @@ test('generates roundabout and directional instructions with cumulative distance
   assert.deepEqual(result?.[0].tulip, { kind: 'marker', marker: 'start', turnAngle: 0 });
   assert.deepEqual(result?.[2].tulip, { kind: 'marker', marker: 'checkpoint', turnAngle: 10 });
   assert.equal(result?.[2].distanceToNext, 100);
-  assert.deepEqual(result?.[3].tulip, { kind: 'uturn' });
+  assert.equal(result?.[3].tulip, null);
   assert.equal(result?.[3].warning, true);
-  assert.match(result?.[3].diagramReason ?? '', /side and surrounding roads/);
+  assert.match(result?.[3].diagramReason ?? '', /return road cannot be matched/);
   assert.deepEqual(result?.at(-1)?.tulip, { kind: 'marker', marker: 'finish', turnAngle: 0 });
 });
 

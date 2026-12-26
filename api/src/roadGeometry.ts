@@ -1,6 +1,5 @@
 import type { Instruction } from './instructions.js';
 import type { JunctionTulip } from './tulip.js';
-import { combineRoundaboutSources, osrmRoundaboutPreview } from './roundaboutSources.js';
 
 type Coordinate = [number, number];
 type Arm = { points: Coordinate[]; source: 'osrm' | 'openstreetmap' };
@@ -104,14 +103,14 @@ function parseWays(data: unknown): Way[] | null {
   return ways;
 }
 
-export function matchOsmArms(origin: Coordinate, tulip: JunctionTulip, ways: Way[]): (Arm | null)[] {
+function osmArmCandidates(origin: Coordinate, ways: Way[]): { bearing: number; coordinates: Coordinate[] }[] | null {
   const locations = new Map<number, Coordinate>();
   const neighbors = new Map<number, Set<number>>();
   for (const way of ways) for (let i = 0; i < way.nodes.length; i++) {
     const node = way.nodes[i];
     const known = locations.get(node);
     if (known && distance(offset(known, way.geometry[i]), [0, 0]) > 0.2) {
-      return tulip.bearings.map(() => null);
+      return null;
     }
     locations.set(node, way.geometry[i]);
     if (!neighbors.has(node)) neighbors.set(node, new Set());
@@ -130,7 +129,7 @@ export function matchOsmArms(origin: Coordinate, tulip: JunctionTulip, ways: Way
     // Ignore only adjacent shape nodes; separate nearby junctions remain ambiguous.
     if (junctions.length !== 1 || nearby.some((id) => id !== junctions[0] &&
       (neighbors.get(id)?.size !== 2 || !neighbors.get(junctions[0])?.has(id)))) {
-      return tulip.bearings.map(() => null);
+      return null;
     }
     node = junctions[0];
   }
@@ -154,13 +153,34 @@ export function matchOsmArms(origin: Coordinate, tulip: JunctionTulip, ways: Way
     }
     const first = coordinates.slice(1).map((point) => offset(coordinates[0], point))
       .find((point) => Math.hypot(...point) >= 1);
-    if (first) candidates.push({ bearing: (Math.atan2(first[0], first[1]) * 180 / Math.PI + 360) % 360, coordinates });
+    if (!first) return null;
+    candidates.push({ bearing: (Math.atan2(first[0], first[1]) * 180 / Math.PI + 360) % 360, coordinates });
   }
+  return candidates;
+}
+
+export function matchOsmArms(origin: Coordinate, tulip: JunctionTulip, ways: Way[]): (Arm | null)[] {
+  const candidates = osmArmCandidates(origin, ways);
+  if (!candidates) return tulip.bearings.map(() => null);
   return tulip.bearings.map((bearing) => {
     const matches = candidates.filter((candidate) => difference(candidate.bearing, bearing) <= 20);
     if (matches.length !== 1 || tulip.bearings.filter((other) => difference(matches[0].bearing, other) <= 20).length !== 1) return null;
     return sampleArm(origin, matches[0].coordinates, bearing, 'openstreetmap');
   });
+}
+
+export function overpassJunction(origin: Coordinate, tulip: JunctionTulip, ways: Way[]): JunctionTulip | null {
+  const candidates = osmArmCandidates(origin, ways);
+  if (!candidates || candidates.length < 2 || candidates.length > 64) return null;
+  const bearings = candidates.map(({ bearing }) => Math.round(bearing) % 360);
+  if (new Set(bearings).size !== bearings.length) return null;
+  const arms = candidates.map(({ bearing, coordinates }) => sampleArm(origin, coordinates, bearing, 'openstreetmap'));
+  if (arms.some((arm) => !arm)) return null;
+  const matches = tulip.bearings.map((bearing) => candidates.flatMap((candidate, index) =>
+    difference(candidate.bearing, bearing) <= 20 ? [index] : []));
+  if (matches.some((match) => match.length !== 1) ||
+    new Set(matches.map((match) => match[0])).size !== matches.length) return null;
+  return { bearings, arms, incoming: matches[tulip.incoming][0], outgoing: matches[tulip.outgoing][0] };
 }
 
 function bearing(origin: Coordinate, destination: Coordinate): number {
@@ -344,7 +364,7 @@ export function roundaboutTopology(
 }
 
 export async function enrichRoadGeometry(instructions: Instruction[], endpoint: string): Promise<void> {
-  const junctions = instructions.filter((instruction): instruction is Instruction & { tulip: JunctionTulip } =>
+  const junctions = instructions.filter((instruction) =>
     instruction.tulip !== null && !('kind' in instruction.tulip));
   const roundabouts = instructions.filter((instruction) =>
     instruction.tulip !== null && 'kind' in instruction.tulip && instruction.tulip.kind === 'roundabout' &&
@@ -394,16 +414,17 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
   }
   for (const [index, instruction] of junctions.entries()) {
     const tulip = instruction.tulip;
-    const arms = tulip.arms ?? tulip.bearings.map(() => null);
-    if (ways && index < MAX_JUNCTIONS) {
-      const matched = matchOsmArms(instruction.location, tulip, ways);
-      matched.forEach((arm, i) => { if (!arms[i] && arm) arms[i] = arm; });
+    if (!tulip || 'kind' in tulip) continue;
+    const mapped = ways && index < MAX_JUNCTIONS ? overpassJunction(instruction.location, tulip, ways) : null;
+    if (!mapped) {
+      instruction.tulip = null;
+      instruction.diagramReason = failure ?? (index >= MAX_JUNCTIONS
+        ? 'Overpass road geometry lookup limit reached.'
+        : 'Overpass roads could not all be matched reliably to the route intersection.');
+    } else {
+      instruction.tulip = mapped;
+      instruction.diagramReason = 'Experimental Overpass road geometry; verify all roads and directions on the map.';
     }
-    tulip.arms = arms;
-    const missing = arms.filter((arm) => arm === null).length;
-    instruction.diagramReason = missing
-      ? `${failure ?? (index >= MAX_JUNCTIONS ? 'Road geometry lookup limit reached.' : 'Some roads could not be matched reliably.')} ${missing} arm(s) shown as straight bearing-only lines.`
-      : 'Experimental road geometry; road shapes and junction matching are not verified.';
   }
   for (const [index, instruction] of roundabouts.entries()) {
     const tulip = instruction.tulip;
@@ -412,22 +433,10 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
       ? roundaboutTopology(tulip.entryLocation!, tulip.exitLocation!,
         tulip.bearingBefore!, tulip.bearingAfter!, ways, tulip.routeGeometry)
       : null;
-    tulip.topology = topology ?? undefined;
-    const osrm = osrmRoundaboutPreview(tulip);
-    tulip.osrmPreview = osrm ?? undefined;
-    if (topology && osrm) {
-      const combined = combineRoundaboutSources(topology, osrm);
-      tulip.combinedTopology = combined.topology;
-      tulip.sourcesWarning = combined.warning;
-    } else {
-      tulip.sourcesWarning = !topology && !osrm
-        ? 'Both source diagrams are unavailable; verify the roundabout before printing.'
-        : !topology
-          ? 'Combined and Overpass diagrams are unavailable; the OSRM diagram is incomplete. Verify before printing.'
-          : 'Combined and OSRM diagrams are unavailable because OSRM intersection data is incomplete. Verify before printing.';
-    }
+    if (topology) tulip.topology = topology;
     delete tulip.routeGeometry;
     delete tulip.routeIntersections;
+    if (!topology) instruction.tulip = null;
     instruction.diagramReason = topology
       ? 'Overpass roundabout context is experimental; verify every exit on the map.'
       : index >= MAX_JUNCTIONS
