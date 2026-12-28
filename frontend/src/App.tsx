@@ -3,7 +3,7 @@ import type { ChangeEvent, FormEvent, PointerEvent } from 'react';
 import { divIcon } from 'leaflet';
 import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { isTulip, TulipDiagram } from './TulipDiagram';
-import { isRoute, MAX_ROUTE_FILE_BYTES, parseRouteFile, serializeRoute } from './routeFile';
+import { isRoute, MAX_ROUTE_FILE_BYTES, parseRouteFile, routeFileName, serializeRoute } from './routeFile';
 import type { RoadbookHeader, Route } from './routeFile';
 import { reverseGeocode } from './reverseGeocode';
 
@@ -157,7 +157,7 @@ function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'rally-route.json';
+    link.download = routeFileName(header.title);
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -456,7 +456,13 @@ function App() {
                 }}>JSON</button>
                 <button type="button" onClick={(event) => {
                   event.currentTarget.closest('details')?.removeAttribute('open');
-                  window.print();
+                  const previousTitle = document.title;
+                  if (header.title.trim()) document.title = routeFileName(header.title).replace(/\.json$/, '');
+                  try {
+                    window.print();
+                  } finally {
+                    document.title = previousTitle;
+                  }
                 }}>PDF / Print</button>
               </div>
             </details>
@@ -477,9 +483,6 @@ function App() {
         </div>
         {locationError && <p className="location-error" role="alert">{locationError}{' '}
           <button type="button" onClick={() => route && lookupLocations(route, header)}>Try again</button></p>}
-        <p className="location-attribution">Location names by <a href="https://nominatim.org/">Nominatim</a> /
-          {' '}<a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Verify before use.</p>
-        <p>Partial distances are measured from the previous instruction.</p>
         <div className="roadbook-scroll" role="region" aria-label="Route instructions table" tabIndex={0}>
           <table className="roadbook-table">
             <colgroup><col /></colgroup>
@@ -520,7 +523,8 @@ function App() {
           </table>
         </div>
         <p className="roadbook-notice">This routebook is computer-generated and may contain mistakes.
-          Check the route and diagrams before driving, and always follow real-world road conditions, signs and traffic rules.</p>
+          Check the route and diagrams before driving, and always follow real-world road conditions, signs and traffic rules.
+          {' '}© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
       </dialog>
     </div>
   );

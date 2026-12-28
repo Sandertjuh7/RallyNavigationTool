@@ -131,7 +131,6 @@ dialog .export-error { color: #a3322b; }
 .roadbook-title input { flex: 1; min-width: 0; border: 0; padding: 5px; background: transparent; font-weight: 700; }
 .roadbook-location { padding: 10px; font-size: 12px; overflow-wrap: anywhere; }
 .roadbook-location strong { display: block; font-size: 11px; color: #506258; }
-dialog .location-attribution { margin: 5px 0 0; font-size: 11px; }
 dialog .location-error { color: #a3322b; font-size: 12px; }
 .print-title { display: none; }
 .dialog-actions { display: flex; align-items: center; gap: 8px; }

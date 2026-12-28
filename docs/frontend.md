@@ -61,6 +61,8 @@ The development proxy is not a production server configuration.
   waypoints, instructions and diagrams. **Export > PDF / Print** opens the
   browser print dialog: choose a printer or **Save as PDF**. The print layout
   contains the instructions and diagrams, not the map.
+  The JSON filename uses the route title, or `rally-route.json` when empty;
+  the print dialog uses the title as a suggested PDF name when available.
 - Use **Load saved route** in the sidebar to restore an exported JSON file,
   including waypoints and instructions, without requesting a new route. An
   invalid or unsupported file leaves the current route unchanged. Files are

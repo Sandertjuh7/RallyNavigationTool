@@ -21,6 +21,19 @@ export type RoadbookHeader = { title: string; start: string | null; finish: stri
 type SavedRoute = { format: 'rally-navigation-route'; version: 1; waypoints: WaypointCoordinates[]; route: Route; header?: RoadbookHeader };
 export const MAX_ROUTE_FILE_BYTES = 10 * 1024 * 1024;
 
+export function routeFileName(title: string): string {
+  let name = title.trim().replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, '_')
+    .replace(/\.json$/i, '').replace(/[. ]+$/g, '').trim();
+  if (!name) return 'rally-route.json';
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)) name = `_${name}`;
+  let shortened = '';
+  for (const character of name) {
+    if (new TextEncoder().encode(shortened + character).length > 220) break;
+    shortened += character;
+  }
+  return `${shortened.replace(/[. ]+$/g, '') || 'rally-route'}.json`;
+}
+
 function isRoadbookHeader(value: unknown): value is RoadbookHeader {
   return typeof value === 'object' && value !== null &&
     'title' in value && typeof value.title === 'string' && value.title.length <= 160 &&

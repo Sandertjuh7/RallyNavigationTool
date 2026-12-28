@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isRoute, parseRouteFile, serializeRoute } from '../.test-build/routeFile.js';
+import { isRoute, parseRouteFile, routeFileName, serializeRoute } from '../.test-build/routeFile.js';
 
 const isTulip = (value) => typeof value === 'object' && value !== null && value.kind === 'marker';
 const waypoints = [{ latitude: 52, longitude: 5 }, { latitude: 52.1, longitude: 5.1 }];
@@ -43,4 +43,14 @@ test('preserves header metadata and accepts older files without it', () => {
   const invalid = JSON.parse(serializeRoute(route, waypoints, header));
   invalid.header.start = 42;
   assert.throws(() => parseRouteFile(JSON.stringify(invalid), isTulip), /invalid roadbook header/);
+});
+
+test('uses a safe title for exported filenames and falls back when empty', () => {
+  assert.equal(routeFileName('  Sunday Rally  '), 'Sunday Rally.json');
+  assert.equal(routeFileName(''), 'rally-route.json');
+  assert.equal(routeFileName('   '), 'rally-route.json');
+  assert.equal(routeFileName('..'), 'rally-route.json');
+  assert.equal(routeFileName('Route / 1.json'), 'Route _ 1.json');
+  assert.equal(routeFileName('CON'), '_CON.json');
+  assert.ok(new TextEncoder().encode(routeFileName('🚗'.repeat(160))).length <= 225);
 });
