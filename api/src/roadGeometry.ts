@@ -13,6 +13,7 @@ type Way = {
 
 const ARM_LENGTH = 24;
 const ARM_SEGMENTS = 6;
+const COMPLEX_STUB_LENGTH = 6;
 const MAX_JUNCTIONS = 40;
 const MAX_RESPONSE_BYTES = 2_000_000;
 const NON_ROAD_HIGHWAYS = new Set(['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway', 'busway']);
@@ -334,12 +335,15 @@ export function complexJunction(
       let drawn = 0;
       for (let index = 1; index < points.length; index++) {
         const segment = distance(points[index - 1], points[index]);
-        if (drawn + segment > 12) {
-          const ratio = (12 - drawn) / segment;
-          shortened.push([
-            points[index - 1][0] + (points[index][0] - points[index - 1][0]) * ratio,
-            points[index - 1][1] + (points[index][1] - points[index - 1][1]) * ratio,
-          ]);
+        if (drawn + segment > COMPLEX_STUB_LENGTH) {
+          const remaining = COMPLEX_STUB_LENGTH - drawn;
+          if (remaining > 0.01) {
+            const ratio = remaining / segment;
+            shortened.push([
+              points[index - 1][0] + (points[index][0] - points[index - 1][0]) * ratio,
+              points[index - 1][1] + (points[index][1] - points[index - 1][1]) * ratio,
+            ]);
+          }
           break;
         }
         shortened.push(points[index]);

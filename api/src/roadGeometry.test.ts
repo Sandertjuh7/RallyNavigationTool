@@ -141,9 +141,12 @@ test('matches left and right connected turns without guessing ambiguous route no
       Math.abs(road[0][0]) < 0.01 && Math.abs(road[1][0]) < 0.01 &&
       Math.abs(Math.abs(road[1][1] - road[0][1]) - 10) < 0.01);
     assert.equal(connectors.length, 1, 'draw the connector once without shortening it');
-    assert.ok(diagram.roads.filter((road) => road !== connectors[0]).every((road) =>
+    const stubs = diagram.roads.filter((road) => road !== connectors[0]);
+    assert.ok(stubs.every((road) =>
       road.slice(1).reduce((sum, point, index) =>
-        sum + Math.hypot(point[0] - road[index][0], point[1] - road[index][1]), 0) <= 12.01));
+        sum + Math.hypot(point[0] - road[index][0], point[1] - road[index][1]), 0) <= 6.01));
+    assert.ok(stubs.some((road) => road.slice(1).reduce((sum, point, index) =>
+      sum + Math.hypot(point[0] - road[index][0], point[1] - road[index][1]), 0) >= 5.99));
     assert.equal(complexJunction(origin, mapped, sign < 0 ? 'right' : 'left', route, roads), null);
     const ambiguous = { nodes: [5, 9], geometry: [point(0, 10), point(sign * 30, 10.5)] };
     assert.equal(complexJunction(origin, mapped, direction, route, [...roads, ambiguous]), null);
@@ -176,6 +179,12 @@ test('shortens Vlijmenseweg road stubs without breaking mapped junction connecti
   }));
   assert.equal(unique.size, diagram.roads.length);
   assert.ok(diagram.route.at(-1)![0] > 20);
+  const branch = diagram.route[diagram.route.length - 3];
+  const tips = diagram.roads.filter((road) =>
+    Math.hypot(road[0][0] - branch[0], road[0][1] - branch[1]) < 0.01 &&
+    road.slice(1).reduce((sum, point, index) =>
+      sum + Math.hypot(point[0] - road[index][0], point[1] - road[index][1]), 0) <= 6.01);
+  assert.ok(tips.length > 0, 'shorten the outward tip at the selected exit');
 });
 
 test('draws a longer connector once instead of overlapping two shortened arms', () => {

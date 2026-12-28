@@ -43,7 +43,7 @@ For newly calculated routes, the API also compares the displayed incoming and
 outgoing end directions with the OSRM maneuver. If they conflict, it attempts
 to match the route's step geometry to connected mapped road nodes and draw
 nearby junctions together. The thicker line shows the selected route from the
-dot to the arrow. Outward road stubs are shortened to reduce visual clutter;
+dot to the arrow. Outward road stubs are limited to six metres to reduce visual clutter;
 mapped connections to nearby branches and the selected route remain intact.
 The matching requires uniquely connected nodes and a complete
 route beyond the junction; it does not guess missing connections. If matching
