@@ -165,6 +165,53 @@ test('uses Overpass geometry for all junction arms and reports provider failure'
   overpassBody = { elements: [] };
 });
 
+test('withholds junction diagrams when the displayed direction clearly conflicts with the instruction', async () => {
+  const [lon, lat] = [5.25, 52.15];
+  const geometry = ([east, north]: number[]) => ({
+    lon: lon + east / (111320 * Math.cos(lat * Math.PI / 180)), lat: lat + north / 111320,
+  });
+  const cases: { modifier: string; out: number; path: number[][]; conflict: boolean }[] = [
+    { modifier: 'left', out: 3, path: [[0, 0], [-8, 0], [-8, 30]], conflict: true },
+    { modifier: 'right', out: 1, path: [[0, 0], [8, 0], [8, 30]], conflict: true },
+    { modifier: 'left', out: 3, path: [[0, 0], [-8, 0], [-8, 8], [20, 8]], conflict: true },
+    { modifier: 'straight', out: 0, path: [[0, 0], [0, 8], [30, 8]], conflict: true },
+    { modifier: 'slight left', out: 3, path: [[0, 0], [-8, 0], [-8, 30]], conflict: false },
+    { modifier: 'left', out: 3, path: [[0, 0], [-30, 0]], conflict: false },
+    { modifier: 'right', out: 1, path: [[0, 0], [30, 0]], conflict: false },
+  ];
+  try {
+    for (const { modifier, out, path, conflict } of cases) {
+      const route = structuredClone(validRoute);
+      route.routes[0].legs[0].steps[1].maneuver.modifier = modifier;
+      route.routes[0].legs[0].steps[1].intersections![0].out = out;
+      upstreamBody = route;
+      const paths = [
+        [[0, 0], [0, 30]], [[0, 0], [30, 0]],
+        [[0, 0], [0, -30]], [[0, 0], [-30, 0]],
+      ];
+      paths[out] = path;
+      overpassBody = { elements: paths.map((coordinates, index) => ({
+        type: 'way', nodes: coordinates.map((_, pointIndex) => pointIndex === 0 ? 1 : 10 + index * 10 + pointIndex),
+        geometry: coordinates.map(geometry), tags: { highway: 'residential' },
+      })) };
+      const response = await request({ waypoints: points });
+      assert.equal(response.status, 200);
+      const body = await response.json() as { instructions: { tulip: unknown; diagramReason: string | null }[] };
+      const instruction = body.instructions[1];
+      if (conflict) {
+        assert.equal(instruction.tulip, null, modifier);
+        assert.match(instruction.diagramReason ?? '', /drawn direction may conflict/i);
+      } else {
+        assert.ok(instruction.tulip, modifier);
+        assert.equal(instruction.diagramReason, null, modifier);
+      }
+    }
+  } finally {
+    upstreamBody = validRoute;
+    overpassBody = { elements: [] };
+  }
+});
+
 test('returns a full roundabout ring and all matched exit roads from OSM', async () => {
   const center: [number, number] = [5.25, 52.15];
   const ring = Array.from({ length: 8 }, (_, index) => {

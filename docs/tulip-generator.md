@@ -38,6 +38,16 @@ the diagram is unavailable and `diagramReason` explains why. No straight
 bearing-only arms are substituted.
 OSM data itself may still be incomplete.
 
+For newly calculated routes, the API also checks the displayed incoming and
+outgoing end directions against the OSRM maneuver. When a left or right turn
+would look straight or clearly point the other way, or a straight instruction
+would show a pronounced turn, it suppresses the diagram and asks the organizer
+to verify the junction. This is a conservative visual check, not proof that a
+diagram is correct: curved roads and multi-node junctions can make it flag a
+valid diagram or miss a misleading one. It does not reconstruct multi-node
+junctions, and previously exported JSON retains its saved diagrams without
+being rechecked on import. Check all instructions before printing.
+
 U-turns are not yet represented by Overpass diagrams: OSRM can identify the
 same road for entry and return, which cannot safely be shown as two separate
 roads by the current matcher. They remain marked for verification. Hairpin

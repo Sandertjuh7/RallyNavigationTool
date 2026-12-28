@@ -12,6 +12,12 @@ export type Instruction = {
   diagramReason: string | null;
 };
 
+const maneuverModifiers = new WeakMap<Instruction, string>();
+
+export function maneuverModifier(instruction: Instruction): string | undefined {
+  return maneuverModifiers.get(instruction);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -135,6 +141,9 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
             ? { tulip: null, diagramReason: 'The maneuver direction is unavailable or unrecognized.' }
             : generateTulip(type, step.maneuver.modifier, location, step.intersections);
         const instruction = { ...result, type, location, distanceFromStart, distanceToNext: step.distance, ...diagram };
+        if (typeof step.maneuver.modifier === 'string') {
+          maneuverModifiers.set(instruction, step.maneuver.modifier);
+        }
         instructions.push(instruction);
         if (type === 'roundabout' || type === 'rotary') {
           roundaboutBearings.set(instruction, step.maneuver.bearing_before);

@@ -1,3 +1,4 @@
+import { maneuverModifier } from './instructions.js';
 import type { Instruction } from './instructions.js';
 import type { JunctionTulip } from './tulip.js';
 
@@ -195,6 +196,23 @@ export function overpassJunction(origin: Coordinate, tulip: JunctionTulip, ways:
   const incoming = matches[tulip.incoming], outgoing = matches[tulip.outgoing];
   if (incoming === null || outgoing === null) return null;
   return { bearings, arms, incoming, outgoing };
+}
+
+function conflictsWithDiagram(tulip: JunctionTulip, modifier: string | undefined): boolean {
+  const incoming = tulip.arms?.[tulip.incoming]?.points;
+  const outgoing = tulip.arms?.[tulip.outgoing]?.points;
+  if (!incoming || !outgoing || incoming.length < 2 || outgoing.length < 2) return false;
+  const heading = (from: Coordinate, to: Coordinate) =>
+    (Math.atan2(to[0] - from[0], to[1] - from[1]) * 180 / Math.PI + 360) % 360;
+  const before = heading(incoming[incoming.length - 1], incoming[incoming.length - 2]);
+  const after = heading(outgoing[outgoing.length - 2], outgoing[outgoing.length - 1]);
+  const turn = ((after - before + 540) % 360) - 180;
+  if (modifier === 'left' || modifier === 'sharp left') return turn > -20 && turn < 150;
+  if (modifier === 'right' || modifier === 'sharp right') return turn < 20 && turn > -150;
+  if (modifier === 'slight left') return turn > 30 && turn < 150;
+  if (modifier === 'slight right') return turn < -30 && turn > -150;
+  if (modifier === 'straight') return Math.abs(turn) > 70 && Math.abs(turn) < 150;
+  return false;
 }
 
 function bearing(origin: Coordinate, destination: Coordinate): number {
@@ -494,6 +512,9 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
       instruction.diagramReason = failure ?? (index >= MAX_JUNCTIONS
         ? 'Overpass road geometry lookup limit reached.'
         : 'Overpass roads could not all be matched reliably to the route intersection.');
+    } else if (conflictsWithDiagram(mapped, maneuverModifier(instruction))) {
+      instruction.tulip = null;
+      instruction.diagramReason = 'The drawn direction may conflict with the instruction. Verify this junction on the map before using the roadbook.';
     } else {
       instruction.tulip = mapped;
       instruction.diagramReason = null;
