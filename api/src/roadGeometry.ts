@@ -13,7 +13,7 @@ type Way = {
 
 const ARM_LENGTH = 24;
 const ARM_SEGMENTS = 6;
-const COMPLEX_STUB_LENGTH = 6;
+const COMPLEX_STUB_LENGTH = 12;
 const MAX_JUNCTIONS = 40;
 const MAX_RESPONSE_BYTES = 2_000_000;
 const NON_ROAD_HIGHWAYS = new Set(['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway', 'busway']);

@@ -176,6 +176,49 @@ export function complexJunctionGeometry(tulip: ComplexJunctionTulip): {
   return { roads, route: tulip.route.map(() => projection.points[index++]) };
 }
 
+export function unrelatedRouteCrossings(
+  roads: [number, number][][], route: [number, number][],
+): [number, number][] {
+  const protectedPoints = [...route, ...roads.flat()];
+  const gaps: [number, number][] = [];
+  const cross = (a: [number, number], b: [number, number]) => a[0] * b[1] - a[1] * b[0];
+  const distanceToSegment = (point: [number, number], a: [number, number], b: [number, number]) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const lengthSquared = dx * dx + dy * dy;
+    const t = lengthSquared ? Math.max(0, Math.min(1,
+      ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / lengthSquared)) : 0;
+    return Math.hypot(point[0] - a[0] - t * dx, point[1] - a[1] - t * dy);
+  };
+  for (const road of roads) for (let i = 1; i < road.length; i++) {
+    const a = road[i - 1], b = road[i];
+    const r: [number, number] = [b[0] - a[0], b[1] - a[1]];
+    for (let j = 1; j < route.length; j++) {
+      const c = route[j - 1], d = route[j];
+      const s: [number, number] = [d[0] - c[0], d[1] - c[1]];
+      const denominator = cross(r, s);
+      if (Math.abs(denominator) <= 0.15 * Math.hypot(...r) * Math.hypot(...s)) continue;
+      const delta: [number, number] = [c[0] - a[0], c[1] - a[1]];
+      const t = cross(delta, s) / denominator;
+      const u = cross(delta, r) / denominator;
+      if (t <= 0.02 || t >= 0.98 || u <= 0.02 || u >= 0.98) continue;
+      const point: [number, number] = [a[0] + t * r[0], a[1] + t * r[1]];
+      if (protectedPoints.some((other) => Math.hypot(point[0] - other[0], point[1] - other[1]) < 5) ||
+        gaps.some((other) => Math.hypot(point[0] - other[0], point[1] - other[1]) < 3.5)) continue;
+      const otherRoadNearby = roads.some((otherRoad) => otherRoad.some((end, index) => {
+        if (index === 0 || (otherRoad === road && index === i)) return false;
+        const start = otherRoad[index - 1];
+        if (distanceToSegment(point, start, end) >= 5) return false;
+        const alongRoute = (p: [number, number]) =>
+          Math.abs(cross([p[0] - c[0], p[1] - c[1]], s)) / Math.hypot(...s) < 0.01;
+        return !(alongRoute(start) && alongRoute(end));
+      }));
+      if (otherRoadNearby) continue;
+      gaps.push(point);
+    }
+  }
+  return gaps;
+}
+
 export function junctionGeometry(tulip: JunctionTulip): JunctionGeometry {
   const points: Point[] = [{ x: 0, y: 0 }];
   const paths: number[][] = [];

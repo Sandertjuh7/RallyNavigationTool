@@ -1,4 +1,4 @@
-import { complexJunctionGeometry, isComplexJunctionTulip, isRoundaboutArmGroups, junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from './tulipGeometry';
+import { complexJunctionGeometry, isComplexJunctionTulip, isRoundaboutArmGroups, junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection, unrelatedRouteCrossings } from './tulipGeometry';
 import type { ComplexJunctionTulip, JunctionTulip, RoundaboutTopology } from './tulipGeometry';
 
 type MarkerTulip = {
@@ -135,9 +135,12 @@ function ComplexJunctionDiagram({ tulip }: { tulip: ComplexJunctionTulip }) {
   const left = [end[0] - 8 * Math.cos(angle - 0.45), end[1] - 8 * Math.sin(angle - 0.45)];
   const right = [end[0] - 8 * Math.cos(angle + 0.45), end[1] - 8 * Math.sin(angle + 0.45)];
   const line = (points: [number, number][]) => points.map((point) => point.join(',')).join(' ');
+  const crossings = unrelatedRouteCrossings(roads, route);
   return <svg className="tulip-diagram complex-junction" viewBox="0 0 100 100" role="img"
     aria-label="Connected junctions: follow the bold route from the dot to the arrow.">
     {roads.map((road, roadIndex) => <polyline key={roadIndex} points={line(road)} />)}
+    {crossings.map(([x, y], crossingIndex) =>
+      <circle className="crossing-gap" key={crossingIndex} cx={x} cy={y} r="3.5" />)}
     <polyline className="complex-route" points={line(route)} />
     <circle cx={route[0][0]} cy={route[0][1]} r="4" />
     <polygon points={`${end[0]},${end[1]} ${left[0]},${left[1]} ${right[0]},${right[1]}`} />

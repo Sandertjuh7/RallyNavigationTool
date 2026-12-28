@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { complexJunctionGeometry, isComplexJunctionTulip, isRoundaboutArmGroups, junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from '../.test-build/tulipGeometry.js';
+import { complexJunctionGeometry, isComplexJunctionTulip, isRoundaboutArmGroups, junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection, unrelatedRouteCrossings } from '../.test-build/tulipGeometry.js';
 
 test('projects a connected turn with the routed path distinct from the surrounding roads', () => {
   const tulip = { kind: 'complex-junction',
@@ -17,6 +17,33 @@ test('projects a connected turn with the routed path distinct from the surroundi
     x >= 10 - 1e-8 && x <= 90 + 1e-8 && y >= 10 - 1e-8 && y <= 90 + 1e-8));
   assert.equal(isComplexJunctionTulip({ ...tulip, route: [[0, 0], [0, 0]] }), false);
   assert.equal(isComplexJunctionTulip({ ...tulip, roads: [[[Infinity, 0], [0, 0]]] }), false);
+});
+
+test('separates unrelated crossings without masking connected junctions or overlapping route segments', () => {
+  const route = [[50, 10], [50, 90]];
+  assert.deepEqual(unrelatedRouteCrossings([[[10, 50], [90, 50]]], route), [[50, 50]]);
+  assert.deepEqual(unrelatedRouteCrossings([[[50, 50], [90, 50]]],
+    [[50, 10], [50, 50], [50, 90]]), []);
+  assert.deepEqual(unrelatedRouteCrossings([[[50, 20], [50, 80]]], route), []);
+  assert.deepEqual(unrelatedRouteCrossings([
+    [[10, 50], [90, 50]], [[50, 50], [75, 75]],
+  ], route), []);
+  assert.deepEqual(unrelatedRouteCrossings([[[10, 50], [90, 50]]],
+    [[50, 10], [50, 50], [50, 90]]), []);
+  assert.deepEqual(unrelatedRouteCrossings([
+    [[10, 50], [90, 50]], [[10, 52], [90, 52]],
+  ], route), []);
+  assert.deepEqual(unrelatedRouteCrossings([
+    [[10, 50], [90, 50]], [[50, 10], [50, 90]],
+  ], route), [[50, 50]]);
+  assert.deepEqual(unrelatedRouteCrossings([[[50, 50], [50, 50]]], route), []);
+  assert.deepEqual(unrelatedRouteCrossings([[[10, 50], [90, 50]]],
+    [[50, 10], [50, 90], [50, 90]]), [[50, 50]]);
+  assert.deepEqual(unrelatedRouteCrossings([[[10, 50], [90, 50]]],
+    [[10, 49], [90, 51]]), []);
+  assert.deepEqual(unrelatedRouteCrossings([
+    [[10, 30], [90, 30]], [[10, 70], [90, 70]],
+  ], route), [[50, 30], [50, 70]]);
 });
 
 test('mapped roundabouts keep a small ring and readable arms at different map scales', () => {
