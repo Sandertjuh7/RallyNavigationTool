@@ -45,6 +45,10 @@ The development proxy is not a production server configuration.
   computer-generated and real-world signs, rules and conditions take
   precedence. Individual warnings highlight known missing diagram information;
   no warning does not guarantee that a diagram matches the real world.
+  The header has a logo placeholder, an editable route title, and start and
+  finish names. The title is retained when you leave the field and saved in
+  JSON; it is not stored across page reloads without exporting. The header
+  also appears on printed and PDF roadbooks.
   U-turn diagrams are unavailable. Roundabouts use a schematic circle and
   straight radial roads; supported opposite carriageways may be shown as one line. These diagrams
   remain experimental, so verify every exit before producing a roadbook.
@@ -81,8 +85,9 @@ request so an outdated result is not shown. See [api.md](api.md) for the
 endpoint contract and units. The instructions popup uses the instructions
 returned with the route; opening it does not make another API request.
 JSON exports use a `rally-navigation-route` format identifier and version 1;
-they contain the route response and waypoint coordinates. Import validates
-both using the same route validation used for API responses.
+they contain the route response, waypoint coordinates, and optional header
+metadata. Older version 1 files without a header remain supported. Import
+validates route data using the same validation used for API responses.
 
 The preview loads tiles from OpenStreetMap's public tile service and shows
 OpenStreetMap and OSRM attribution on the map. Review the
@@ -91,3 +96,11 @@ and choose an appropriate provider before production use. When calculating a
 route, waypoint coordinates are sent to the API and its OSRM provider.
 On the experimental curved-geometry branch, up to 40 junction coordinates
 are also sent to the configured Overpass service; see [api.md](api.md).
+The frontend sends the snapped start and finish coordinates to the public
+Nominatim reverse-geocoding service to obtain approximate city and street
+names. Results depend on OSM data and should be checked. Failed lookups are
+shown in the popup and can be retried; saved names are restored from JSON.
+The `VITE_NOMINATIM_URL` environment variable can override the reverse
+endpoint at build time. The public service has a shared usage limit and is
+not appropriate for heavy traffic; see its
+[usage policy](https://operations.osmfoundation.org/policies/nominatim/).

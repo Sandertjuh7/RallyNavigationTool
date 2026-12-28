@@ -34,3 +34,13 @@ test('rejects invalid files, unsupported versions and malformed route data', () 
   broken.route.geometry.coordinates[0][0] = 181;
   assert.equal(isRoute(broken.route, isTulip), false);
 });
+
+test('preserves header metadata and accepts older files without it', () => {
+  const header = { title: 'Weekend rally', start: 'Boxtel (Main Street)', finish: 'Vught (Park Road)' };
+  const saved = parseRouteFile(serializeRoute(route, waypoints, header), isTulip);
+  assert.deepEqual(saved.header, header);
+  assert.equal(parseRouteFile(serializeRoute(route, waypoints), isTulip).header, undefined);
+  const invalid = JSON.parse(serializeRoute(route, waypoints, header));
+  invalid.header.start = 42;
+  assert.throws(() => parseRouteFile(JSON.stringify(invalid), isTulip), /invalid roadbook header/);
+});

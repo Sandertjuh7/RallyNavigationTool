@@ -17,8 +17,16 @@ export type Route = {
   duration: number;
   instructions: Instruction[];
 };
-type SavedRoute = { format: 'rally-navigation-route'; version: 1; waypoints: WaypointCoordinates[]; route: Route };
+export type RoadbookHeader = { title: string; start: string | null; finish: string | null };
+type SavedRoute = { format: 'rally-navigation-route'; version: 1; waypoints: WaypointCoordinates[]; route: Route; header?: RoadbookHeader };
 export const MAX_ROUTE_FILE_BYTES = 10 * 1024 * 1024;
+
+function isRoadbookHeader(value: unknown): value is RoadbookHeader {
+  return typeof value === 'object' && value !== null &&
+    'title' in value && typeof value.title === 'string' && value.title.length <= 160 &&
+    'start' in value && (value.start === null || typeof value.start === 'string') &&
+    'finish' in value && (value.finish === null || typeof value.finish === 'string');
+}
 
 function isCoordinate(value: unknown): value is [number, number] {
   return Array.isArray(value) && value.length === 2 &&
@@ -52,11 +60,11 @@ export function isRoute(value: unknown, isTulip: (value: unknown) => value is Tu
     });
 }
 
-export function serializeRoute(route: Route, waypoints: WaypointCoordinates[]): string {
+export function serializeRoute(route: Route, waypoints: WaypointCoordinates[], header?: RoadbookHeader): string {
   const file: SavedRoute = {
     format: 'rally-navigation-route', version: 1,
     waypoints: waypoints.map(({ latitude, longitude }) => ({ latitude, longitude })),
-    route,
+    route, ...(header ? { header } : {}),
   };
   return JSON.stringify(file, null, 2);
 }
@@ -80,5 +88,10 @@ export function parseRouteFile(text: string, isTulip: (value: unknown) => value 
     !('route' in value) || !isRoute(value.route, isTulip)) {
     throw new Error('The route file has invalid or incomplete waypoints or instructions.');
   }
-  return { format: value.format, version: value.version, waypoints: value.waypoints, route: value.route };
+  if ('header' in value && !isRoadbookHeader(value.header)) {
+    throw new Error('The route file has invalid roadbook header information.');
+  }
+  const header = 'header' in value && isRoadbookHeader(value.header) ? value.header : undefined;
+  return { format: value.format, version: value.version, waypoints: value.waypoints, route: value.route,
+    ...(header ? { header } : {}) };
 }

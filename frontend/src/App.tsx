@@ -4,7 +4,8 @@ import { divIcon } from 'leaflet';
 import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { isTulip, TulipDiagram } from './TulipDiagram';
 import { isRoute, MAX_ROUTE_FILE_BYTES, parseRouteFile, serializeRoute } from './routeFile';
-import type { Route } from './routeFile';
+import type { RoadbookHeader, Route } from './routeFile';
+import { reverseGeocode } from './reverseGeocode';
 
 type Waypoint = {
   id: number;
@@ -62,6 +63,7 @@ function App() {
   const listRef = useRef<HTMLOListElement>(null);
   const dragRef = useRef<{ id: number; pointerId: number } | null>(null);
   const requestRef = useRef<AbortController | null>(null);
+  const geocodeRef = useRef<AbortController | null>(null);
   const importRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -71,9 +73,45 @@ function App() {
   const [importError, setImportError] = useState('');
   const [exportError, setExportError] = useState('');
   const [importedRoute, setImportedRoute] = useState<Route | null>(null);
+  const [header, setHeader] = useState<RoadbookHeader>({ title: '', start: null, finish: null });
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationError, setLocationError] = useState('');
+
+  function lookupLocations(selectedRoute: Route, current: RoadbookHeader) {
+    geocodeRef.current?.abort();
+    const controller = new AbortController();
+    geocodeRef.current = controller;
+    const endpoint = import.meta.env.VITE_NOMINATIM_URL || 'https://nominatim.openstreetmap.org/reverse';
+    const positions = selectedRoute.geometry.coordinates;
+    const tasks = ([
+      ['start', positions[0]], ['finish', positions[positions.length - 1]],
+    ] as const).filter(([key]) => current[key] === null);
+    if (!tasks.length) {
+      setLocationLoading(false);
+      setLocationError('');
+      return;
+    }
+    setLocationLoading(true);
+    setLocationError('');
+    void Promise.allSettled(tasks.map(async ([key, point]) => {
+      const location = await reverseGeocode(point, endpoint, controller.signal);
+      if (!controller.signal.aborted) setHeader((old) => ({ ...old, [key]: location }));
+    })).then((results) => {
+      if (controller.signal.aborted) return;
+      if (results.some((result) => result.status === 'rejected')) {
+        setLocationError('Some location names could not be loaded. Check your connection and try again.');
+      }
+      setLocationLoading(false);
+    });
+  }
 
   function invalidateRoute() {
     importRef.current++;
+    geocodeRef.current?.abort();
+    geocodeRef.current = null;
+    setLocationLoading(false);
+    setLocationError('');
+    setHeader((current) => ({ ...current, start: null, finish: null }));
     dialogRef.current?.close();
     requestRef.current?.abort();
     requestRef.current = null;
@@ -99,6 +137,9 @@ function App() {
       setWaypoints(points);
       setRoute(saved.route);
       setImportedRoute(saved.route);
+      const savedHeader = saved.header ?? { title: '', start: null, finish: null };
+      setHeader(savedHeader);
+      lookupLocations(saved.route, savedHeader);
       setAnnouncement('Route and waypoints loaded.');
     } catch (error) {
       if (importRef.current === token) setImportError(error instanceof Error ? error.message : 'Could not read the route file.');
@@ -107,7 +148,7 @@ function App() {
 
   function exportRoute() {
     if (!route) return;
-    const blob = new Blob([serializeRoute(route, waypoints)], { type: 'application/json' });
+    const blob = new Blob([serializeRoute(route, waypoints, header)], { type: 'application/json' });
     if (blob.size > MAX_ROUTE_FILE_BYTES) {
       setExportError('This route is too large to export as a JSON file (maximum 10 MB).');
       return;
@@ -124,6 +165,10 @@ function App() {
   async function calculateRoute() {
     if (waypoints.length < 2 || waypoints.length > 50 || calculating) return;
     importRef.current++;
+    geocodeRef.current?.abort();
+    setLocationLoading(false);
+    setLocationError('');
+    setHeader((current) => ({ ...current, start: null, finish: null }));
     const controller = new AbortController();
     requestRef.current = controller;
     setCalculating(true);
@@ -148,7 +193,10 @@ function App() {
         throw new Error(message);
       }
       if (!isRoute(data, isTulip)) throw new Error('The route API returned invalid data.');
-      if (requestRef.current === controller) setRoute(data);
+      if (requestRef.current === controller) {
+        setRoute(data);
+        lookupLocations(data, { title: '', start: null, finish: null });
+      }
     } catch (error) {
       if (requestRef.current === controller) {
         setRouteError(error instanceof Error ? error.message : 'The route could not be calculated.');
@@ -416,6 +464,21 @@ function App() {
           </div>
         </div>
         {exportError && <p className="export-error" role="alert">{exportError}</p>}
+        <div className="roadbook-header">
+          <div className="roadbook-logo" aria-label="Logo placeholder">Logo</div>
+          <div className="roadbook-title">
+            <label htmlFor="roadbook-title">Route title</label>
+            <input id="roadbook-title" value={header.title} maxLength={160} placeholder="Untitled route"
+              onChange={(event) => setHeader((current) => ({ ...current, title: event.target.value }))} />
+            <span className="print-title">{header.title || 'Untitled route'}</span>
+          </div>
+          <div className="roadbook-location"><strong>Start</strong> {header.start ?? (locationLoading ? 'Loading location...' : 'Location unavailable')}</div>
+          <div className="roadbook-location"><strong>Finish</strong> {header.finish ?? (locationLoading ? 'Loading location...' : 'Location unavailable')}</div>
+        </div>
+        {locationError && <p className="location-error" role="alert">{locationError}{' '}
+          <button type="button" onClick={() => route && lookupLocations(route, header)}>Try again</button></p>}
+        <p className="location-attribution">Location names by <a href="https://nominatim.org/">Nominatim</a> /
+          {' '}<a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Verify before use.</p>
         <p>Partial distances are measured from the previous instruction.</p>
         <div className="roadbook-scroll" role="region" aria-label="Route instructions table" tabIndex={0}>
           <table className="roadbook-table">

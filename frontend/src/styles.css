@@ -118,6 +118,22 @@ dialog p { color: #718078; font-size: 13px; }
 dialog .roadbook-notice { color: #454c48; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 dialog .export-error { color: #a3322b; }
+.roadbook-header {
+  display: grid; grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(45px, auto) minmax(45px, auto); margin-top: 20px;
+  border-top: 1px solid #cfdad0; border-left: 1px solid #cfdad0;
+  break-inside: avoid;
+}
+.roadbook-header > div { border-right: 1px solid #cfdad0; border-bottom: 1px solid #cfdad0; }
+.roadbook-logo { grid-row: span 2; display: grid; place-items: center; color: #718078; font-size: 12px; }
+.roadbook-title { grid-column: span 2; display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+.roadbook-title label { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.roadbook-title input { flex: 1; min-width: 0; border: 0; padding: 5px; background: transparent; font-weight: 700; }
+.roadbook-location { padding: 10px; font-size: 12px; overflow-wrap: anywhere; }
+.roadbook-location strong { display: block; font-size: 11px; color: #506258; }
+dialog .location-attribution { margin: 5px 0 0; font-size: 11px; }
+dialog .location-error { color: #a3322b; font-size: 12px; }
+.print-title { display: none; }
 .dialog-actions { display: flex; align-items: center; gap: 8px; }
 .dialog-close { border: 1px solid #cfdad0; border-radius: 7px; padding: 7px 12px; background: white; }
 .export-menu { position: relative; }
@@ -184,13 +200,15 @@ dialog .export-error { color: #a3322b; }
 }
 @media print {
   @page { size: A4; margin: 12mm; }
-  .app > .topbar, .app > .workspace, .dialog-actions, .export-error { display: none !important; }
+  .app > .topbar, .app > .workspace, .dialog-actions, .export-error, .location-error button { display: none !important; }
   .app { display: block; min-height: 0; }
   dialog[open] {
     display: block; position: static; width: 100%; max-width: none; max-height: none;
     overflow: visible; margin: 0; padding: 0; border: 0; box-shadow: none;
   }
   dialog::backdrop { display: none; }
+  .roadbook-title input { display: none; }
+  .print-title { display: inline; overflow-wrap: anywhere; font-weight: 700; }
   .roadbook-scroll { overflow: visible; }
   .roadbook-table { width: 100%; min-width: 0; font-size: 10px; }
   .roadbook-table th, .roadbook-table td { padding: 4px; }
