@@ -287,36 +287,66 @@ export function complexJunction(
   }, modifier)) return null;
 
   const roads: Coordinate[][] = [];
+  const junctionSet = new Set(junctions);
+  const connectors = new Set<string>();
   for (const junction of junctions) for (const next of neighbors.get(junction) ?? []) {
     const points = [offset(center, locations.get(junction)!)];
     const seen = new Set([junction]);
     let previous = junction;
     let current = next;
     let length = 0;
+    let endNode: number | null = null;
     while (!seen.has(current) && seen.size <= 256) {
       seen.add(current);
       const a = locations.get(previous)!;
       const b = locations.get(current)!;
       const segmentLength = Math.hypot(...offset(a, b));
       if (segmentLength < 0.01) return null;
-      if (length + segmentLength >= 18) {
-        const ratio = (18 - length) / segmentLength;
+      if (length + segmentLength > 40) {
+        const ratio = (40 - length) / segmentLength;
         const startPoint = offset(center, a);
         const endPoint = offset(center, b);
         points.push([startPoint[0] + (endPoint[0] - startPoint[0]) * ratio,
           startPoint[1] + (endPoint[1] - startPoint[1]) * ratio]);
-        length = 18;
+        length = 40;
         break;
       }
       length += segmentLength;
       points.push(offset(center, b));
       const onward = [...(neighbors.get(current) ?? [])].filter((candidate) => candidate !== previous);
-      if (onward.length !== 1) break;
+      if (onward.length !== 1) {
+        endNode = current;
+        break;
+      }
       previous = current;
       current = onward[0];
     }
     if (length < 2 || points.length < 2) return null;
-    roads.push(points);
+    if (endNode !== null && (neighbors.get(endNode)?.size ?? 0) >= 3 &&
+      (length <= 18 || junctionSet.has(endNode))) {
+      const forward = [...seen].join(':'), reverse = [...seen].reverse().join(':');
+      const key = forward < reverse ? forward : reverse;
+      if (connectors.has(key)) continue;
+      connectors.add(key);
+      roads.push(points);
+    } else {
+      const shortened = [points[0]];
+      let drawn = 0;
+      for (let index = 1; index < points.length; index++) {
+        const segment = distance(points[index - 1], points[index]);
+        if (drawn + segment > 12) {
+          const ratio = (12 - drawn) / segment;
+          shortened.push([
+            points[index - 1][0] + (points[index][0] - points[index - 1][0]) * ratio,
+            points[index - 1][1] + (points[index][1] - points[index - 1][1]) * ratio,
+          ]);
+          break;
+        }
+        shortened.push(points[index]);
+        drawn += segment;
+      }
+      roads.push(shortened);
+    }
   }
   if (roads.length > 40 || roads.reduce((count, road) => count + road.length, 0) > 256) return null;
   return { kind: 'complex-junction', roads, route };
@@ -516,13 +546,18 @@ export function roundaboutTopology(
   const selectedEntry = matchingArmIndex(0, (bearingBefore + 180) % 360);
   const selectedExit = matchingArmIndex(exitIndex, bearingAfter);
   if (selectedEntry < 0 || selectedExit < 0) return null;
-  const possiblePairs = arms.map((arm, index) => arms.flatMap((other, otherIndex) => {
-    if (index === otherIndex || arm.ringIndex === other.ringIndex ||
-      (index === selectedEntry && otherIndex === selectedExit) ||
-      (index === selectedExit && otherIndex === selectedEntry)) return [];
+  const pairCache = new Map<string, {
+    sameRoad: boolean; startGap: number; endGap: number; angle: number;
+    firstFlow: number; secondFlow: number; sharedRoad: boolean; firstLength: number; secondLength: number;
+  }>();
+  const pairGeometry = (index: number, otherIndex: number) => {
+    if (index > otherIndex) [index, otherIndex] = [otherIndex, index];
+    const key = `${index}:${otherIndex}`;
+    const cached = pairCache.get(key);
+    if (cached) return cached;
+    const arm = arms[index], other = arms[otherIndex];
     const first = armWays[index];
     const second = armWays[otherIndex];
-    if (!((first.name && first.name === second.name) || (first.ref && first.ref === second.ref))) return [];
     const start = offset(entry, locations.get(orderedRing[arm.ringIndex])!);
     const otherStart = offset(entry, locations.get(orderedRing[other.ringIndex])!);
     const sampled = sampleArm(locations.get(orderedRing[arm.ringIndex])!, armPaths[index].points,
@@ -535,20 +570,71 @@ export function roundaboutTopology(
     const otherEnd: Coordinate = otherSampled ? [otherStart[0] + otherSampled.points[5][0], otherStart[1] + otherSampled.points[5][1]] : other.points.at(-1)!;
     const direction = (point: Coordinate, origin: Coordinate) =>
       (Math.atan2(point[0] - origin[0], point[1] - origin[1]) * 180 / Math.PI + 360) % 360;
-    const sharedRoad = distance(start, otherStart) <= 25 &&
-      [...armPaths[index].nodes].some((node) => armPaths[otherIndex].nodes.has(node));
-    const parallel = distance(start, otherStart) <= 25 && distance(end, otherEnd) <= 15 &&
-      difference(direction(end, start), direction(otherEnd, otherStart)) <= 20;
-    const oppositeOneWay = first.flow !== 0 && first.flow === -second.flow;
-    const oneDirectionUnknown = (first.flow === 0) !== (second.flow === 0);
-    return (oppositeOneWay && (sharedRoad || parallel)) || (oneDirectionUnknown && sharedRoad && parallel) ? [otherIndex] : [];
+    const metrics = {
+      sameRoad: Boolean((first.name && first.name === second.name) || (first.ref && first.ref === second.ref)),
+      startGap: distance(start, otherStart), endGap: distance(end, otherEnd),
+      angle: difference(direction(end, start), direction(otherEnd, otherStart)),
+      firstFlow: first.flow, secondFlow: second.flow,
+      sharedRoad: distance(start, otherStart) <= 25 &&
+        [...armPaths[index].nodes].some((node) => armPaths[otherIndex].nodes.has(node)),
+      firstLength: distance(start, end), secondLength: distance(otherStart, otherEnd),
+    };
+    pairCache.set(key, metrics);
+    return metrics;
+  };
+  const parent = arms.map((_, index) => index);
+  const root = (index: number): number => {
+    while (parent[index] !== index) index = parent[index];
+    return index;
+  };
+  for (let index = 0; index < arms.length; index++) for (let other = index + 1; other < arms.length; other++) {
+    if (arms[index].ringIndex === arms[other].ringIndex ||
+      [index, other].includes(selectedEntry) && [index, other].includes(selectedExit)) continue;
+    const metric = pairGeometry(index, other);
+    if (metric.sameRoad && metric.firstFlow !== 0 && metric.firstFlow === metric.secondFlow &&
+      metric.firstLength >= 20 && metric.secondLength >= 20 &&
+      metric.startGap <= 12 && metric.endGap <= 9 && metric.angle <= 10) {
+      const a = root(index), b = root(other);
+      const members = parent.flatMap((_, member) => root(member) === a || root(member) === b ? [member] : []);
+      if (a !== b && members.length <= 4 && !(members.includes(selectedEntry) && members.includes(selectedExit)) &&
+        members.every((first) => members.every((second) => first === second ||
+          (arms[first].ringIndex !== arms[second].ringIndex &&
+            pairGeometry(first, second).sameRoad && pairGeometry(first, second).startGap <= 12 &&
+            pairGeometry(first, second).endGap <= 9 && pairGeometry(first, second).angle <= 10)))) parent[b] = a;
+    }
+  }
+  const groups = [...new Set(parent.map((_, index) => root(index)))].map((id) =>
+    parent.flatMap((_, index) => root(index) === id ? [index] : []));
+  const possiblePairs = groups.map((group, index) => groups.flatMap((other, otherIndex) => {
+    if (index === otherIndex ||
+      (group.includes(selectedEntry) && other.includes(selectedExit)) ||
+      (group.includes(selectedExit) && other.includes(selectedEntry))) return [];
+    const matches = group.some((a) => other.some((b) => {
+      if (arms[a].ringIndex === arms[b].ringIndex) return false;
+      const metric = pairGeometry(a, b);
+      if (!metric.sameRoad || metric.startGap > 25) return false;
+      const parallel = metric.endGap <= 15 && metric.angle <= 30;
+      const opposite = metric.firstFlow !== 0 && metric.firstFlow === -metric.secondFlow;
+      const oneUnknown = (metric.firstFlow === 0) !== (metric.secondFlow === 0);
+      return (opposite && (metric.sharedRoad || parallel)) || (oneUnknown && metric.sharedRoad && parallel);
+    }));
+    return matches ? [otherIndex] : [];
   }));
   const pairedArms: [number, number][] = [];
+  const groupedArms: number[][] = [];
+  const consumed = new Set<number>();
   possiblePairs.forEach((matches, index) => {
     if (matches.length === 1 && matches[0] > index &&
       possiblePairs[matches[0]].length === 1 && possiblePairs[matches[0]][0] === index) {
-      pairedArms.push([index, matches[0]]);
+      const merged = [...groups[index], ...groups[matches[0]]];
+      if (merged.length === 2) pairedArms.push([merged[0], merged[1]]);
+      else groupedArms.push(merged);
+      consumed.add(index);
+      consumed.add(matches[0]);
     }
+  });
+  groups.forEach((group, index) => {
+    if (group.length > 1 && !consumed.has(index)) groupedArms.push(group);
   });
   const diagramWarnings = omittedArms ? [`${omittedArms} mapped road arm(s) could not be drawn.`] : [];
   return {
@@ -557,6 +643,7 @@ export function roundaboutTopology(
     entryArm: selectedEntry,
     exitArm: selectedExit,
     ...(pairedArms.length ? { pairedArms } : {}),
+    ...(groupedArms.length ? { groupedArms } : {}),
     diagramWarnings,
   };
 }

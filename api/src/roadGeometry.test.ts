@@ -137,10 +137,108 @@ test('matches left and right connected turns without guessing ambiguous route no
     const direction = sign < 0 ? 'left' : 'right';
     const diagram = complexJunction(origin, mapped, direction, route, roads);
     assert.ok(diagram, direction);
+    const connectors = diagram.roads.filter((road) => road.length === 2 &&
+      Math.abs(road[0][0]) < 0.01 && Math.abs(road[1][0]) < 0.01 &&
+      Math.abs(Math.abs(road[1][1] - road[0][1]) - 10) < 0.01);
+    assert.equal(connectors.length, 1, 'draw the connector once without shortening it');
+    assert.ok(diagram.roads.filter((road) => road !== connectors[0]).every((road) =>
+      road.slice(1).reduce((sum, point, index) =>
+        sum + Math.hypot(point[0] - road[index][0], point[1] - road[index][1]), 0) <= 12.01));
     assert.equal(complexJunction(origin, mapped, sign < 0 ? 'right' : 'left', route, roads), null);
     const ambiguous = { nodes: [5, 9], geometry: [point(0, 10), point(sign * 30, 10.5)] };
     assert.equal(complexJunction(origin, mapped, direction, route, [...roads, ambiguous]), null);
   }
+});
+
+test('shortens Vlijmenseweg road stubs without breaking mapped junction connections', () => {
+  const { ways } = JSON.parse(readFileSync(new URL('../src/fixtures/vlijmenseweg-junction.json', import.meta.url), 'utf8')) as {
+    ways: { id: number; nodes: number[]; geometry: [number, number][]; tags: Record<string, unknown> }[];
+  };
+  const start: [number, number] = [5.260667, 51.692197];
+  const route: [number, number][] = [start, [5.260621, 51.692072], [5.260847, 51.692035],
+    [5.261008, 51.692004], [5.261373, 51.691941]];
+  const mapped = overpassJunction(start, { bearings: [15, 193], incoming: 0, outgoing: 1 }, ways);
+  assert.ok(mapped);
+  const diagram = complexJunction(start, mapped, 'left', route, ways);
+  assert.ok(diagram);
+  const junction = ways.flatMap((way) => way.nodes.map((id, index) => ({ id, point: way.geometry[index] })))
+    .find(({ point }) => Math.abs(point[0] - 5.2609) < 0.00005 && Math.abs(point[1] - 51.69216) < 0.00005);
+  assert.ok(junction);
+  const target: [number, number] = [
+    (junction.point[0] - start[0]) * 111320 * Math.cos(start[1] * Math.PI / 180),
+    (junction.point[1] - start[1]) * 111320,
+  ];
+  assert.equal(diagram.roads.filter((road) => Math.hypot(
+    road.at(-1)![0] - target[0], road.at(-1)![1] - target[1]) < 0.5).length, 2);
+  const unique = new Set(diagram.roads.map((road) => {
+    const forward = JSON.stringify(road), reverse = JSON.stringify([...road].reverse());
+    return forward < reverse ? forward : reverse;
+  }));
+  assert.equal(unique.size, diagram.roads.length);
+  assert.ok(diagram.route.at(-1)![0] > 20);
+});
+
+test('draws a longer connector once instead of overlapping two shortened arms', () => {
+  const ways = [
+    { nodes: [1, 2], geometry: [origin, point(0, -30)] },
+    { nodes: [1, 3], geometry: [origin, point(30, 0)] },
+    { nodes: [1, 4], geometry: [origin, point(-30, 0)] },
+    { nodes: [1, 5], geometry: [origin, point(0, 20)] },
+    { nodes: [5, 6], geometry: [point(0, 20), point(0, 50)] },
+    { nodes: [5, 7, 8], geometry: [point(0, 20), point(-30, 20), point(-60, 20)] },
+  ];
+  const mapped = overpassJunction(origin, { bearings: [180, 0], incoming: 0, outgoing: 1 }, ways);
+  assert.ok(mapped);
+  const diagram = complexJunction(origin, mapped, 'left',
+    [origin, point(0, 20), point(-30, 20), point(-60, 20)], ways);
+  assert.ok(diagram);
+  const connector = diagram.roads.filter((road) => road.length === 2 &&
+    Math.abs(road[0][0]) < 0.01 && Math.abs(road[1][0]) < 0.01 &&
+    Math.abs(Math.abs(road[1][1] - road[0][1]) - 20) < 0.01);
+  assert.equal(connector.length, 1);
+});
+
+test('groups carriageways for the four supplied roundabouts using their actual OSM nodes', () => {
+  const { ways } = JSON.parse(readFileSync(new URL('../src/fixtures/structuurweg-roundabouts.json', import.meta.url), 'utf8')) as {
+    ways: { id: number; nodes: number[]; geometry: [number, number][]; tags: Record<string, unknown> }[];
+  };
+  const cases: { entry: [number, number]; exit: [number, number]; before: number; after: number;
+    next: [number, number]; roads: number; groups: number[][] }[] = [
+    { entry: [5.378585, 51.639046], exit: [5.378951, 51.639135], before: 42, after: 91,
+      next: [5.378687, 51.639037], roads: 4, groups: [] },
+    { entry: [5.411915, 51.632936], exit: [5.412545, 51.633007], before: 127, after: 39,
+      next: [5.411918, 51.632904], roads: 4, groups: [] },
+    { entry: [5.431688, 51.628639], exit: [5.432018, 51.628401], before: 136, after: 116,
+      next: [5.431667, 51.628619], roads: 3, groups: [[0, 1, 7], [4, 5, 6]] },
+    { entry: [5.439297, 51.624726], exit: [5.439666, 51.624561], before: 120, after: 95,
+      next: [5.439294, 51.624663], roads: 4, groups: [[3, 4, 5]] },
+  ];
+  for (const { entry, exit, before, after, next, roads, groups } of cases) {
+    const near = (geometry: [number, number][], location: [number, number]) =>
+      geometry.slice(1).some((point, index) => {
+        const offset = (coordinate: [number, number]) => [
+          (coordinate[0] - location[0]) * 111320 * Math.cos(location[1] * Math.PI / 180),
+          (coordinate[1] - location[1]) * 111320,
+        ];
+        const a = offset(geometry[index]), b = offset(point);
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const t = Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(a[0] + t * dx, a[1] + t * dy) <= 50;
+      });
+    const selected = ways.filter((way) => near(way.geometry, entry) || near(way.geometry, exit));
+    const topology = roundaboutTopology(entry, exit, before, after, selected, [entry, next]);
+    assert.ok(topology, `${entry}`);
+    const grouped = [...(topology.pairedArms ?? []), ...(topology.groupedArms ?? [])];
+    assert.equal(topology.arms.length - grouped.reduce((sum, group) => sum + group.length - 1, 0), roads);
+    assert.deepEqual(topology.groupedArms ?? [], groups);
+    assert.ok(grouped.every((group) => !(group.includes(topology.entryArm) && group.includes(topology.exitArm))));
+  }
+  const changed = ways.map((way) => way.id === 684420407
+    ? { ...way, tags: { ...way.tags, name: 'Different road' } } : way);
+  const separate = roundaboutTopology(cases[2].entry, cases[2].exit, cases[2].before,
+    cases[2].after, changed, [cases[2].entry, cases[2].next]);
+  assert.ok(separate);
+  assert.ok(!(separate.groupedArms ?? []).some((group) => group.includes(0) && group.includes(1)));
 });
 
 test('excludes walking and cycling paths from junction arms and road tracing', () => {

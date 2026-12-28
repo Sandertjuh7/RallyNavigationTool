@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { complexJunctionGeometry, isComplexJunctionTulip, junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from '../.test-build/tulipGeometry.js';
+import { complexJunctionGeometry, isComplexJunctionTulip, isRoundaboutArmGroups, junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from '../.test-build/tulipGeometry.js';
 
 test('projects a connected turn with the routed path distinct from the surrounding roads', () => {
   const tulip = { kind: 'complex-junction',
@@ -53,6 +53,25 @@ test('paired carriageways become one line without losing the entry or exit', () 
   near(Math.hypot(...geometry.arms[0][0]), 14);
   near(geometry.arms[0][0][0], 0);
   near(geometry.arms[0][0][1], -14);
+});
+
+test('grouped roundabout carriageways render once and retain the selected exit', () => {
+  const ring = [[0, -10], [10, 0], [9, 3], [8, 6], [0, 10]];
+  const arm = (ringIndex, dx, dy) => ({
+    ringIndex, points: Array.from({ length: 6 }, (_, index) =>
+      [ring[ringIndex][0] + dx * (index + 1), ring[ringIndex][1] + dy * (index + 1)]),
+  });
+  const topology = { ring, arms: [
+    arm(0, 0, -4), arm(1, 4, 0), arm(2, 4, 0), arm(3, 4, 0), arm(4, 0, 4),
+  ], entryArm: 0, exitArm: 2, groupedArms: [[1, 2, 3]] };
+  assert.ok(isRoundaboutArmGroups(topology, 5, 0, 2));
+  const geometry = mappedRoundaboutGeometry(topology);
+  assert.equal(geometry.arms.length, 3);
+  assert.equal(geometry.exitArm, 1);
+  assert.ok(geometry.arms[geometry.exitArm][1][0] > 30);
+  assert.equal(isRoundaboutArmGroups({ groupedArms: [[0, 2]] }, 5, 0, 2), false);
+  assert.equal(isRoundaboutArmGroups({ pairedArms: [[1, 2]], groupedArms: [[2, 3]] }, 5, 0, 4), false);
+  assert.equal(isRoundaboutArmGroups({ groupedArms: [[1, 1]] }, 5, 0, 4), false);
 });
 
 test('paired roads use their outer mapped direction so opposite roads look straight', () => {

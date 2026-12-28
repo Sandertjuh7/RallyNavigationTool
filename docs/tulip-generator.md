@@ -43,7 +43,9 @@ For newly calculated routes, the API also compares the displayed incoming and
 outgoing end directions with the OSRM maneuver. If they conflict, it attempts
 to match the route's step geometry to connected mapped road nodes and draw
 nearby junctions together. The thicker line shows the selected route from the
-dot to the arrow. The matching requires uniquely connected nodes and a complete
+dot to the arrow. Outward road stubs are shortened to reduce visual clutter;
+mapped connections to nearby branches and the selected route remain intact.
+The matching requires uniquely connected nodes and a complete
 route beyond the junction; it does not guess missing connections. If matching
 fails or the resulting direction still conflicts, the diagram is suppressed.
 This is not proof that the diagram is correct: curved roads and complex
@@ -65,13 +67,18 @@ matched reliably, no diagram is shown and the reason is reported. The
 roundabout is shown as a circle with straight radial arms at the approximate
 positions where mapped roads connect; it is not to scale and does not depict
 road curvature. Roads sharing a connection may be spread apart slightly for
-legibility. A paired road is drawn in the average outward direction of its
-mapped carriageways when both have enough aligned geometry; otherwise its
+legibility. A grouped road is drawn in the average outward direction of its
+mapped carriageways when all have enough aligned geometry; otherwise its
 position is based on their ring connections. Opposite one-way carriageways
 with the same road name or reference and nearby connections may be paired
 when their geometry is parallel or they rejoin within 80 metres. If one
 direction is untagged, pairing additionally requires both parallel geometry
-and a shared node. Tracing follows matching
+and a shared node. Closely aligned, same-direction carriageways with the same
+name or reference may also be grouped before pairing with an opposite
+carriageway. Same-direction candidates need at least 20 metres of aligned
+geometry. This is a geometric heuristic and can mistake separate roads for
+lanes of one road; verify the result against the map. Entry and exit are never
+grouped together. Tracing follows matching
 roads through crossings with cycle paths, but stops at ambiguous road
 branches. A long mapped segment is sampled up to the 80-metre limit; its
 far endpoint is not assumed to be reachable within that limit. Uncertain
@@ -86,7 +93,7 @@ For ordinary junctions, `tulip.bearings` contains mapped arm directions,
 `arms` entry contains `source: "openstreetmap"` and six east/north sample
 points. Connected-junction diagrams use `kind: "complex-junction"` with
 `roads` and the selected `route` as east/north polylines. Roundabouts contain `topology`, including a ring, connected arms,
-selected arm indices and optional `pairedArms`. A `null` tulip means the
+selected arm indices and optional `pairedArms` or `groupedArms`. A `null` tulip means the
 diagram is unavailable, not that no junction exists. `diagramReason`
 contains the limitation or failure reason. Markers use `kind: "marker"`.
 

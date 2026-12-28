@@ -1,4 +1,4 @@
-import { complexJunctionGeometry, isComplexJunctionTulip, junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from './tulipGeometry';
+import { complexJunctionGeometry, isComplexJunctionTulip, isRoundaboutArmGroups, junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from './tulipGeometry';
 import type { ComplexJunctionTulip, JunctionTulip, RoundaboutTopology } from './tulipGeometry';
 
 type MarkerTulip = {
@@ -39,19 +39,7 @@ function isRoundaboutTopology(value: unknown): value is RoundaboutTopology {
     value.entryArm < 0 || value.entryArm >= arms.length ||
     !('exitArm' in value) || typeof value.exitArm !== 'number' || !Number.isInteger(value.exitArm) ||
     value.exitArm < 0 || value.exitArm >= arms.length) return false;
-  if ('pairedArms' in value) {
-    if (!Array.isArray(value.pairedArms)) return false;
-    const used = new Set<number>();
-    for (const pair of value.pairedArms) {
-      if (!Array.isArray(pair) || pair.length !== 2 ||
-        !pair.every((index: unknown) => typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < arms.length) ||
-        pair[0] === pair[1] || used.has(pair[0]) || used.has(pair[1]) ||
-        (pair.includes(value.entryArm) && pair.includes(value.exitArm))) return false;
-      used.add(pair[0]);
-      used.add(pair[1]);
-    }
-  }
-  return true;
+  return isRoundaboutArmGroups(value, arms.length, value.entryArm, value.exitArm);
 }
 
 function isPoint(value: unknown): value is [number, number] {

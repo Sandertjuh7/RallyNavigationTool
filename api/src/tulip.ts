@@ -34,6 +34,7 @@ export type RoundaboutTulip = {
     entryArm: number;
     exitArm: number;
     pairedArms?: [number, number][];
+    groupedArms?: number[][];
   };
 };
 

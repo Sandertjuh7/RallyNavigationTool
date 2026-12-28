@@ -35,7 +35,27 @@ export type RoundaboutTopology = {
   entryArm: number;
   exitArm: number;
   pairedArms?: [number, number][];
+  groupedArms?: number[][];
 };
+
+export function isRoundaboutArmGroups(value: object, armCount: number, entry: number, exit: number): boolean {
+  const used = new Set<number>();
+  for (const key of ['pairedArms', 'groupedArms'] as const) {
+    const groups = key === 'pairedArms'
+      ? ('pairedArms' in value ? value.pairedArms : [])
+      : ('groupedArms' in value ? value.groupedArms : []);
+    if (!Array.isArray(groups)) return false;
+    for (const group of groups) {
+      if (!Array.isArray(group) || (key === 'pairedArms' ? group.length !== 2 : group.length < 2) ||
+        group.length > armCount || new Set(group).size !== group.length ||
+        !group.every((index: unknown) => typeof index === 'number' && Number.isInteger(index) &&
+          index >= 0 && index < armCount && !used.has(index)) ||
+        (group.includes(entry) && group.includes(exit))) return false;
+      group.forEach((index) => used.add(index));
+    }
+  }
+  return true;
+}
 
 export function mappedRoundaboutGeometry(topology: RoundaboutTopology): {
   ring: [number, number][];
@@ -61,21 +81,20 @@ export function mappedRoundaboutGeometry(topology: RoundaboutTopology): {
     const length = Math.hypot(dx, dy) || 1;
     return [[14 * dx / length, 14 * dy / length], [31 * dx / length, 31 * dy / length]] as [number, number][];
   });
-  const paired = new Map<number, number>();
-  for (const [a, b] of topology.pairedArms ?? []) {
-    paired.set(a, b);
-    paired.set(b, a);
-  }
+  const groupedArms = [...(topology.pairedArms ?? []), ...(topology.groupedArms ?? [])];
+  const membership = new Map<number, number[]>();
+  for (const group of groupedArms) for (const member of group) membership.set(member, group);
   const indices = new Map<number, number>();
   const arms: [number, number][][] = [];
   paths.forEach((path, index) => {
-    const partner = paired.get(index);
-    if (partner !== undefined && partner < index) {
-      indices.set(index, indices.get(partner)!);
+    const group = membership.get(index);
+    const representative = group ? Math.min(...group) : index;
+    if (representative !== index) {
+      indices.set(index, indices.get(representative)!);
       return;
     }
     indices.set(index, arms.length);
-    if (partner === undefined) {
+    if (!group) {
       arms.push(path);
     } else {
       const direction = (armIndex: number): [number, number] | null => {
@@ -88,10 +107,13 @@ export function mappedRoundaboutGeometry(topology: RoundaboutTopology): {
         if (length < 8 || dx * radial[0] + dy * radial[1] <= 0) return null;
         return [dx / length, dy / length];
       };
-      const first = direction(index), second = direction(partner);
-      const aligned = first && second && first[0] * second[0] + first[1] * second[1] >= Math.SQRT1_2;
-      const x = aligned ? first[0] + second[0] : path[0][0] + paths[partner][0][0];
-      const y = aligned ? first[1] + second[1] : path[0][1] + paths[partner][0][1];
+      const directions = group.map(direction);
+      const aligned = directions.every((first) => first !== null &&
+        directions.every((second) => second !== null && first[0] * second[0] + first[1] * second[1] >= Math.SQRT1_2));
+      const vectors = aligned ? directions.filter((point): point is [number, number] => point !== null) :
+        group.map((member) => paths[member][0]);
+      const x = vectors.reduce((sum, point) => sum + point[0], 0);
+      const y = vectors.reduce((sum, point) => sum + point[1], 0);
       const length = Math.hypot(x, y);
       const middle = length > 0.01 ? [x / length, y / length] : [path[0][0] / 14, path[0][1] / 14];
       arms.push([[middle[0] * 14, middle[1] * 14], [middle[0] * 31, middle[1] * 31]]);
