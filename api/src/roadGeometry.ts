@@ -1,6 +1,6 @@
-import { maneuverModifier } from './instructions.js';
+import { maneuverModifier, maneuverRoute } from './instructions.js';
 import type { Instruction } from './instructions.js';
-import type { JunctionTulip } from './tulip.js';
+import type { ComplexJunctionTulip, JunctionTulip } from './tulip.js';
 
 type Coordinate = [number, number];
 type Arm = { points: Coordinate[]; source: 'osrm' | 'openstreetmap' };
@@ -15,7 +15,7 @@ const ARM_LENGTH = 24;
 const ARM_SEGMENTS = 6;
 const MAX_JUNCTIONS = 40;
 const MAX_RESPONSE_BYTES = 2_000_000;
-const NON_ROAD_HIGHWAYS = new Set(['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway']);
+const NON_ROAD_HIGHWAYS = new Set(['cycleway', 'footway', 'path', 'steps', 'pedestrian', 'bridleway', 'busway']);
 
 export type RoundaboutTopology = NonNullable<Extract<Instruction['tulip'], { kind: 'roundabout' }>['topology']>;
 
@@ -213,6 +213,113 @@ function conflictsWithDiagram(tulip: JunctionTulip, modifier: string | undefined
   if (modifier === 'slight right') return turn < -30 && turn > -150;
   if (modifier === 'straight') return Math.abs(turn) > 70 && Math.abs(turn) < 150;
   return false;
+}
+
+export function complexJunction(
+  origin: Coordinate, mapped: JunctionTulip, modifier: string | undefined,
+  routeGeometry: Coordinate[] | undefined, ways: Way[],
+): ComplexJunctionTulip | null {
+  if (!routeGeometry || routeGeometry.length < 3 || Math.hypot(...offset(origin, routeGeometry[0])) > 2) return null;
+  const locations = new Map<number, Coordinate>();
+  const neighbors = new Map<number, Set<number>>();
+  for (const way of ways.filter(isDiagramRoad)) for (let index = 0; index < way.nodes.length; index++) {
+    const node = way.nodes[index];
+    const known = locations.get(node);
+    if (known && Math.hypot(...offset(known, way.geometry[index])) > 0.2) return null;
+    locations.set(node, way.geometry[index]);
+    if (!neighbors.has(node)) neighbors.set(node, new Set());
+    if (index && node !== way.nodes[index - 1]) {
+      neighbors.get(node)!.add(way.nodes[index - 1]);
+      neighbors.get(way.nodes[index - 1])!.add(node);
+    }
+  }
+  const starts = [...locations].filter(([node, position]) =>
+    (neighbors.get(node)?.size ?? 0) >= 3 && Math.hypot(...offset(origin, position)) <= 2);
+  if (starts.length !== 1) return null;
+  const [start, center] = starts[0];
+  const incoming = mapped.arms?.[mapped.incoming]?.points;
+  if (!incoming || incoming.length < 2) return null;
+  const route: Coordinate[] = [...incoming].reverse().map((point) => [...point] as Coordinate);
+  route.push([0, 0]);
+  const junctions = [start];
+  let node = start;
+  let travelled = 0;
+  let lastJunctionDistance = 0;
+  let finished = false;
+  const visited = new Set([start]);
+  for (const position of routeGeometry.slice(1)) {
+    if (route.length >= 256) return null;
+    const matches = [...(neighbors.get(node) ?? [])].filter((candidate) =>
+      Math.hypot(...offset(position, locations.get(candidate)!)) <= 2);
+    if (matches.length !== 1 || visited.has(matches[0])) return null;
+    const next = matches[0];
+    const from = locations.get(node)!;
+    const to = locations.get(next)!;
+    const segmentLength = Math.hypot(...offset(from, to));
+    if (segmentLength < 0.2) return null;
+    if (node === start && difference(bearing(from, to), mapped.bearings[mapped.outgoing]) > 20) return null;
+    const target = Math.max(40, lastJunctionDistance + 16);
+    if (travelled + segmentLength > target) {
+      const ratio = (target - travelled) / segmentLength;
+      const a = offset(center, from);
+      const b = offset(center, to);
+      route.push([a[0] + (b[0] - a[0]) * ratio, a[1] + (b[1] - a[1]) * ratio]);
+      finished = true;
+      break;
+    }
+    travelled += segmentLength;
+    node = next;
+    visited.add(node);
+    route.push(offset(center, to));
+    if ((neighbors.get(node)?.size ?? 0) >= 3) {
+      if (travelled > 40) return null;
+      junctions.push(node);
+      lastJunctionDistance = travelled;
+    }
+  }
+  if (!finished || junctions.length < 2 || junctions.length > 8) return null;
+  const finalDirection = route.slice(-2);
+  if (conflictsWithDiagram({
+    bearings: mapped.bearings, incoming: mapped.incoming, outgoing: mapped.outgoing,
+    arms: mapped.bearings.map((_, index) => index === mapped.incoming
+      ? { points: incoming, source: 'openstreetmap' }
+      : index === mapped.outgoing ? { points: finalDirection, source: 'openstreetmap' } : null),
+  }, modifier)) return null;
+
+  const roads: Coordinate[][] = [];
+  for (const junction of junctions) for (const next of neighbors.get(junction) ?? []) {
+    const points = [offset(center, locations.get(junction)!)];
+    const seen = new Set([junction]);
+    let previous = junction;
+    let current = next;
+    let length = 0;
+    while (!seen.has(current) && seen.size <= 256) {
+      seen.add(current);
+      const a = locations.get(previous)!;
+      const b = locations.get(current)!;
+      const segmentLength = Math.hypot(...offset(a, b));
+      if (segmentLength < 0.01) return null;
+      if (length + segmentLength >= 18) {
+        const ratio = (18 - length) / segmentLength;
+        const startPoint = offset(center, a);
+        const endPoint = offset(center, b);
+        points.push([startPoint[0] + (endPoint[0] - startPoint[0]) * ratio,
+          startPoint[1] + (endPoint[1] - startPoint[1]) * ratio]);
+        length = 18;
+        break;
+      }
+      length += segmentLength;
+      points.push(offset(center, b));
+      const onward = [...(neighbors.get(current) ?? [])].filter((candidate) => candidate !== previous);
+      if (onward.length !== 1) break;
+      previous = current;
+      current = onward[0];
+    }
+    if (length < 2 || points.length < 2) return null;
+    roads.push(points);
+  }
+  if (roads.length > 40 || roads.reduce((count, road) => count + road.length, 0) > 256) return null;
+  return { kind: 'complex-junction', roads, route };
 }
 
 function bearing(origin: Coordinate, destination: Coordinate): number {
@@ -513,8 +620,10 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
         ? 'Overpass road geometry lookup limit reached.'
         : 'Overpass roads could not all be matched reliably to the route intersection.');
     } else if (conflictsWithDiagram(mapped, maneuverModifier(instruction))) {
-      instruction.tulip = null;
-      instruction.diagramReason = 'The drawn direction may conflict with the instruction. Verify this junction on the map before using the roadbook.';
+      instruction.tulip = ways ? complexJunction(instruction.location, mapped,
+        maneuverModifier(instruction), maneuverRoute(instruction), ways) : null;
+      instruction.diagramReason = instruction.tulip ? null :
+        'The drawn direction may conflict with the instruction. Verify this junction on the map before using the roadbook.';
     } else {
       instruction.tulip = mapped;
       instruction.diagramReason = null;

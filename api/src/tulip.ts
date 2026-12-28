@@ -39,7 +39,13 @@ export type RoundaboutTulip = {
 
 export type UturnTulip = { kind: 'uturn' };
 
-export type Tulip = JunctionTulip | MarkerTulip | RoundaboutTulip | UturnTulip;
+export type ComplexJunctionTulip = {
+  kind: 'complex-junction';
+  roads: [number, number][][];
+  route: [number, number][];
+};
+
+export type Tulip = JunctionTulip | MarkerTulip | RoundaboutTulip | UturnTulip | ComplexJunctionTulip;
 export type TulipResult = { tulip: Tulip | null; diagramReason: string | null };
 
 function isBearing(value: unknown): value is number {

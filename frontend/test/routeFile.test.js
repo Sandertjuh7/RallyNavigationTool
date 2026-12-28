@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isRoute, parseRouteFile, routeFileName, serializeRoute } from '../.test-build/routeFile.js';
+import { isComplexJunctionTulip } from '../.test-build/tulipGeometry.js';
 
 const isTulip = (value) => typeof value === 'object' && value !== null && value.kind === 'marker';
 const waypoints = [{ latitude: 52, longitude: 5 }, { latitude: 52.1, longitude: 5.1 }];
@@ -19,6 +20,17 @@ test('export and import preserve waypoints, route, instructions, diagrams and wa
   const json = serializeRoute(route, waypoints.map((point, id) => ({ ...point, id })));
   const result = parseRouteFile(json, isTulip);
   assert.deepEqual(result, { format: 'rally-navigation-route', version: 1, waypoints, route });
+});
+
+test('preserves a connected-junction diagram when exporting and importing', () => {
+  const saved = structuredClone(route);
+  saved.instructions[1].tulip = { kind: 'complex-junction',
+    roads: [[[0, 0], [0, -20]], [[0, 0], [0, 10]], [[0, 10], [-20, 10]]],
+    route: [[0, -20], [0, 0], [0, 10], [-20, 10]],
+  };
+  const parsed = parseRouteFile(serializeRoute(saved, waypoints),
+    (value) => isTulip(value) || isComplexJunctionTulip(value));
+  assert.deepEqual(parsed.route, saved);
 });
 
 test('rejects invalid files, unsupported versions and malformed route data', () => {

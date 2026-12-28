@@ -1,5 +1,20 @@
 export type Point = { x: number; y: number };
 
+export type ComplexJunctionTulip = { kind: 'complex-junction'; roads: [number, number][][]; route: [number, number][] };
+
+export function isComplexJunctionTulip(value: unknown): value is ComplexJunctionTulip {
+  const path = (points: unknown): points is [number, number][] =>
+    Array.isArray(points) && points.length >= 2 && points.length <= 256 &&
+    points.every((point) => Array.isArray(point) && point.length === 2 &&
+      point.every((coordinate: unknown) => typeof coordinate === 'number' && Number.isFinite(coordinate)) &&
+      Math.hypot(point[0], point[1]) <= 100) &&
+    points.every((point, index) => index === 0 ||
+      Math.hypot(point[0] - points[index - 1][0], point[1] - points[index - 1][1]) > 0.01);
+  return typeof value === 'object' && value !== null && 'kind' in value && value.kind === 'complex-junction' &&
+    'roads' in value && Array.isArray(value.roads) && value.roads.length >= 2 &&
+    value.roads.length <= 40 && value.roads.every(path) && 'route' in value && path(value.route);
+}
+
 export type JunctionTulip = {
   bearings: number[];
   incoming: number;
@@ -126,6 +141,17 @@ export function roundaboutProjection(
   const scale = Math.min(maxScale, 40 / maxX, 80 / Math.max(maxY - minY, 1), minY < 0 ? 70 / -minY : Infinity);
   const startY = Math.max(10 - minY * scale, Math.min(80, 90 - maxY * scale));
   return { points: rotated.map(([x, y]) => [50 + x * scale, startY + y * scale]), startY };
+}
+
+export function complexJunctionGeometry(tulip: ComplexJunctionTulip): {
+  roads: [number, number][][];
+  route: [number, number][];
+} {
+  const coordinates = [...tulip.roads.flat(), ...tulip.route];
+  const projection = roundaboutProjection(coordinates, tulip.route[0], tulip.route[1]);
+  let index = 0;
+  const roads = tulip.roads.map((road) => road.map(() => projection.points[index++]));
+  return { roads, route: tulip.route.map(() => projection.points[index++]) };
 }
 
 export function junctionGeometry(tulip: JunctionTulip): JunctionGeometry {

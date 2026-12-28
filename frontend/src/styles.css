@@ -166,6 +166,8 @@ dialog .location-error { color: #a3322b; font-size: 12px; }
 }
 .tulip-diagram circle, .tulip-diagram polygon { fill: #202a23; }
 .tulip-diagram .roundabout-ring { fill: none; stroke: #202a23; stroke-width: 2.5; }
+.complex-junction polyline { stroke-width: 1.5; }
+.complex-junction .complex-route { stroke-width: 3.5; }
 .diagram-warning { display: block; margin-top: 6px; color: #854518; font-size: 12px; }
 .roundabout-selector select { max-width: 100%; }
 .coordinate-form .error { color: #a3322b; margin: 0 0 10px; }

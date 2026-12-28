@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from '../.test-build/tulipGeometry.js';
+import { complexJunctionGeometry, isComplexJunctionTulip, junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from '../.test-build/tulipGeometry.js';
+
+test('projects a connected turn with the routed path distinct from the surrounding roads', () => {
+  const tulip = { kind: 'complex-junction',
+    roads: [[[0, 0], [0, -20]], [[0, 0], [0, 12]], [[0, 0], [20, 0]],
+      [[0, 12], [0, 30]], [[0, 12], [-20, 12]]],
+    route: [[0, -20], [0, 0], [0, 12], [-20, 12]],
+  };
+  assert.ok(isComplexJunctionTulip(tulip));
+  const geometry = complexJunctionGeometry(tulip);
+  assert.equal(geometry.roads.length, tulip.roads.length);
+  assert.ok(geometry.route.at(-1)[0] < geometry.route[1][0]);
+  assert.ok(geometry.route[0][1] > geometry.route.at(-1)[1]);
+  assert.ok([...geometry.roads.flat(), ...geometry.route].every(([x, y]) =>
+    x >= 10 - 1e-8 && x <= 90 + 1e-8 && y >= 10 - 1e-8 && y <= 90 + 1e-8));
+  assert.equal(isComplexJunctionTulip({ ...tulip, route: [[0, 0], [0, 0]] }), false);
+  assert.equal(isComplexJunctionTulip({ ...tulip, roads: [[[Infinity, 0], [0, 0]]] }), false);
+});
 
 test('mapped roundabouts keep a small ring and readable arms at different map scales', () => {
   for (const radius of [5, 50, 150]) {

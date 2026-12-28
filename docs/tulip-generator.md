@@ -2,8 +2,9 @@
 
 This experiment uses OSRM for routing, maneuver locations, and the selected
 incoming and outgoing directions. It uses OpenStreetMap ways retrieved through
-Overpass for the roads in intersection diagrams. It does not use OSRM road
-shapes, bearing-only fallbacks, or the Combined/OSRM roundabout previews.
+Overpass for the roads in intersection diagrams. For connected junctions it
+also uses the OSRM step geometry to identify the path through mapped roads.
+It does not use bearing-only fallbacks or the Combined/OSRM roundabout previews.
 Start, finish, and checkpoint markers remain schematic.
 
 These are experimental diagrams, not verified rallybook instructions. Check
@@ -12,8 +13,8 @@ a printed roadbook. Physical roads are not necessarily legal exits; access
 restrictions, lane markings, and signage are not depicted. OSRM and Overpass
 may use different versions of OpenStreetMap.
 
-Ways tagged as cycleways, footways, paths, steps, pedestrian ways or
-bridleways are excluded from junction and roundabout diagrams. This relies on
+Ways tagged as cycleways, footways, paths, steps, pedestrian ways, bridleways or
+busways are excluded from junction and roundabout diagrams. This relies on
 OSM tags and does not determine legal vehicle access: restricted physical
 roads can still appear. If a route bearing cannot be matched after filtering,
 the junction diagram remains unavailable rather than guessing.
@@ -38,15 +39,17 @@ the diagram is unavailable and `diagramReason` explains why. No straight
 bearing-only arms are substituted.
 OSM data itself may still be incomplete.
 
-For newly calculated routes, the API also checks the displayed incoming and
-outgoing end directions against the OSRM maneuver. When a left or right turn
-would look straight or clearly point the other way, or a straight instruction
-would show a pronounced turn, it suppresses the diagram and asks the organizer
-to verify the junction. This is a conservative visual check, not proof that a
-diagram is correct: curved roads and multi-node junctions can make it flag a
-valid diagram or miss a misleading one. It does not reconstruct multi-node
-junctions, and previously exported JSON retains its saved diagrams without
-being rechecked on import. Check all instructions before printing.
+For newly calculated routes, the API also compares the displayed incoming and
+outgoing end directions with the OSRM maneuver. If they conflict, it attempts
+to match the route's step geometry to connected mapped road nodes and draw
+nearby junctions together. The thicker line shows the selected route from the
+dot to the arrow. The matching requires uniquely connected nodes and a complete
+route beyond the junction; it does not guess missing connections. If matching
+fails or the resulting direction still conflicts, the diagram is suppressed.
+This is not proof that the diagram is correct: curved roads and complex
+junctions can still lead to false positives or missed conflicts. Previously
+exported JSON retains its saved diagrams without being rechecked on import.
+Check all instructions before printing.
 
 U-turns are not yet represented by Overpass diagrams: OSRM can identify the
 same road for entry and return, which cannot safely be shown as two separate
@@ -81,7 +84,8 @@ Nearby lines may represent separate roads or unmerged carriageways.
 For ordinary junctions, `tulip.bearings` contains mapped arm directions,
 `incoming` and `outgoing` are indices into those arms, and each aligned
 `arms` entry contains `source: "openstreetmap"` and six east/north sample
-points. Roundabouts contain `topology`, including a ring, connected arms,
+points. Connected-junction diagrams use `kind: "complex-junction"` with
+`roads` and the selected `route` as east/north polylines. Roundabouts contain `topology`, including a ring, connected arms,
 selected arm indices and optional `pairedArms`. A `null` tulip means the
 diagram is unavailable, not that no junction exists. `diagramReason`
 contains the limitation or failure reason. Markers use `kind: "marker"`.

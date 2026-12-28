@@ -1,5 +1,5 @@
-import { junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from './tulipGeometry';
-import type { JunctionTulip, RoundaboutTopology } from './tulipGeometry';
+import { complexJunctionGeometry, isComplexJunctionTulip, junctionGeometry, mappedRoundaboutGeometry, roundaboutProjection } from './tulipGeometry';
+import type { ComplexJunctionTulip, JunctionTulip, RoundaboutTopology } from './tulipGeometry';
 
 type MarkerTulip = {
   kind: 'marker';
@@ -20,7 +20,7 @@ export type RoundaboutTulip = {
 export type RoundaboutSource = 'combined' | 'overpass' | 'osrm';
 type UturnTulip = { kind: 'uturn' };
 
-export type Tulip = JunctionTulip | MarkerTulip | RoundaboutTulip | UturnTulip;
+export type Tulip = JunctionTulip | MarkerTulip | RoundaboutTulip | UturnTulip | ComplexJunctionTulip;
 
 function isRoundaboutTopology(value: unknown): value is RoundaboutTopology {
   if (typeof value !== 'object' || value === null || !('ring' in value) || !Array.isArray(value.ring)) return false;
@@ -70,6 +70,7 @@ function isOsrmPreview(value: unknown): value is OsrmPreview {
 export function isTulip(value: unknown): value is Tulip {
   if (typeof value === 'object' && value !== null && 'kind' in value) {
     if (value.kind === 'uturn') return true;
+    if (value.kind === 'complex-junction') return isComplexJunctionTulip(value);
     if (value.kind === 'roundabout') {
       if (!('turnAngle' in value) || typeof value.turnAngle !== 'number' ||
         !Number.isFinite(value.turnAngle) || Math.abs(value.turnAngle) > 150) return false;
@@ -110,6 +111,7 @@ export function isTulip(value: unknown): value is Tulip {
 export function TulipDiagram({ tulip, source = 'combined' }: { tulip: Tulip; source?: RoundaboutSource }) {
   if ('kind' in tulip) {
     if (tulip.kind === 'uturn') return <UturnDiagram />;
+    if (tulip.kind === 'complex-junction') return <ComplexJunctionDiagram tulip={tulip} />;
     return tulip.kind === 'roundabout'
       ? <RoundaboutDiagram tulip={tulip} source={source} /> : <MarkerDiagram tulip={tulip} />;
   }
@@ -135,6 +137,23 @@ export function TulipDiagram({ tulip, source = 'combined' }: { tulip: Tulip; sou
       <polygon points={`${end.x},${end.y} ${arrowLeft.x},${arrowLeft.y} ${arrowRight.x},${arrowRight.y}`} />
     </svg>
   );
+}
+
+function ComplexJunctionDiagram({ tulip }: { tulip: ComplexJunctionTulip }) {
+  const { roads, route } = complexJunctionGeometry(tulip);
+  const end = route.at(-1)!;
+  const previous = route.at(-2)!;
+  const angle = Math.atan2(end[1] - previous[1], end[0] - previous[0]);
+  const left = [end[0] - 8 * Math.cos(angle - 0.45), end[1] - 8 * Math.sin(angle - 0.45)];
+  const right = [end[0] - 8 * Math.cos(angle + 0.45), end[1] - 8 * Math.sin(angle + 0.45)];
+  const line = (points: [number, number][]) => points.map((point) => point.join(',')).join(' ');
+  return <svg className="tulip-diagram complex-junction" viewBox="0 0 100 100" role="img"
+    aria-label="Connected junctions: follow the bold route from the dot to the arrow.">
+    {roads.map((road, roadIndex) => <polyline key={roadIndex} points={line(road)} />)}
+    <polyline className="complex-route" points={line(route)} />
+    <circle cx={route[0][0]} cy={route[0][1]} r="4" />
+    <polygon points={`${end[0]},${end[1]} ${left[0]},${left[1]} ${right[0]},${right[1]}`} />
+  </svg>;
 }
 
 function UturnDiagram() {

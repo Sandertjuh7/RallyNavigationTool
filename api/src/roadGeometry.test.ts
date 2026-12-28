@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { matchOsmArms, overpassJunction, roundaboutTopology, routeArm } from './roadGeometry.js';
+import { complexJunction, matchOsmArms, overpassJunction, roundaboutTopology, routeArm } from './roadGeometry.js';
 import { generateInstructions } from './instructions.js';
 
 const origin: [number, number] = [5, 52];
@@ -50,6 +50,97 @@ test('includes Overpass-only arms and rejects ambiguous selected routes', () => 
   assert.ok(mapped.bearings.some((value) => value === 90));
   assert.equal(overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 },
     [...ways, { nodes: [1, 11, 12, 13], geometry: north }]), null);
+});
+
+test('follows the supplied Sterrenlaan and Fakkellaan turns through connected car-road junctions', () => {
+  // The supplied GeoJSON has no node IDs, so these fixtures infer connections at shared coordinates.
+  type Point = [number, number];
+  const examples: { roads: Point[][]; route: Point[]; incoming: Point }[] = [
+    {
+      roads: [
+        [[5.4872459, 51.466377], [5.4873166, 51.4665516], [5.4876154, 51.467337], [5.4876454, 51.4674159], [5.4876725, 51.4674873], [5.4876758, 51.4675839]],
+        [[5.487469, 51.4675899], [5.4876758, 51.4675839], [5.4878856, 51.4675779], [5.4885306, 51.4675643]],
+        [[5.4876758, 51.4675839], [5.4876805, 51.4677258]],
+        [[5.489257, 51.4676539], [5.4880052, 51.4677174], [5.4878942, 51.4677203], [5.4876805, 51.4677258], [5.4874882, 51.4677308], [5.4865421, 51.467755]],
+        [[5.4876805, 51.4677258], [5.4876822, 51.4677766], [5.4876475, 51.4681029]],
+      ],
+      route: [[5.4876758, 51.4675839], [5.4876805, 51.4677258], [5.4874882, 51.4677308], [5.4865421, 51.467755]],
+      incoming: [5.4876725, 51.4674873],
+    },
+    {
+      roads: [
+        [[5.4610122, 51.47429], [5.4604997, 51.4748011], [5.4604342, 51.4748663], [5.4603561, 51.4749588], [5.4603125, 51.4750078]],
+        [[5.460031, 51.474823], [5.4603561, 51.4749588], [5.4605406, 51.4750375], [5.4606234, 51.4750776], [5.461049, 51.4752845]],
+        [[5.461049, 51.4752845], [5.4605738, 51.4751247], [5.4604876, 51.4750899], [5.4603125, 51.4750078], [5.4599822, 51.4748861], [5.4597947, 51.4748148], [5.459714, 51.4747773], [5.4594891, 51.4746323]],
+        [[5.4603125, 51.4750078], [5.4602145, 51.4751251], [5.4597425, 51.4756155]],
+        [[5.4592921, 51.4755843], [5.4598347, 51.4750364], [5.4598855, 51.47499], [5.4599822, 51.4748861], [5.460031, 51.474823]],
+      ],
+      route: [[5.4603561, 51.4749588], [5.4603125, 51.4750078], [5.4599822, 51.4748861], [5.4597947, 51.4748148], [5.459714, 51.4747773], [5.4594891, 51.4746323]],
+      incoming: [5.4604342, 51.4748663],
+    },
+  ];
+  for (const { roads, route, incoming } of examples) {
+    const ids = new Map<string, number>();
+    const node = (position: Point) => {
+      const key = position.join(',');
+      if (!ids.has(key)) ids.set(key, ids.size + 1);
+      return ids.get(key)!;
+    };
+    const ways = roads.map((geometry) => ({
+      nodes: geometry.map(node), geometry, tags: { highway: 'secondary' },
+    }));
+    const start = route[0];
+    const bearing = (position: Point) => {
+      const east = (position[0] - start[0]) * Math.cos(start[1] * Math.PI / 180);
+      const north = position[1] - start[1];
+      return Math.round((Math.atan2(east, north) * 180 / Math.PI + 360) % 360) % 360;
+    };
+    const origin: Point = [Number(start[0].toFixed(6)), Number(start[1].toFixed(6))];
+    const mapped = overpassJunction(origin, {
+      bearings: [bearing(incoming), bearing(route[1])], incoming: 0, outgoing: 1,
+    }, ways);
+    assert.ok(mapped);
+    const rounded = route.map(([lon, lat]): Point => [Number(lon.toFixed(6)), Number(lat.toFixed(6))]);
+    const diagram = complexJunction(origin, mapped, 'left', rounded, ways);
+    assert.ok(diagram, `could not build connected junction at ${origin}`);
+    assert.equal(diagram.kind, 'complex-junction');
+    assert.ok(diagram.roads.length >= 7);
+    const selected = diagram.route;
+    const before = selected[1].map((value, index) => value - selected[0][index]);
+    const after = selected.at(-1)!.map((value, index) => value - selected.at(-2)![index]);
+    assert.ok(before[0] * after[1] - before[1] * after[0] > 0, 'selected route turns left');
+    const nonCar = ['cycleway', 'footway', 'path', 'busway'].map((highway, index) => ({
+      nodes: [node(route[1]), 1000 + index],
+      geometry: [route[1], [route[1][0] + 0.0001, route[1][1] + index * 0.0001] as Point],
+      tags: { highway },
+    }));
+    assert.deepEqual(complexJunction(origin, mapped, 'left', rounded, [...ways, ...nonCar]), diagram);
+    assert.equal(complexJunction(origin, mapped, 'left', rounded.slice(0, 2), ways), null);
+    const wrongRoute: Point[] = [rounded[0], [rounded[1][0] + 0.001, rounded[1][1]], ...rounded.slice(2)];
+    assert.equal(complexJunction(origin, mapped, 'left', wrongRoute, ways), null);
+  }
+});
+
+test('matches left and right connected turns without guessing ambiguous route nodes', () => {
+  for (const sign of [-1, 1]) {
+    const roads = [
+      { nodes: [1, 2], geometry: [origin, point(0, -30)] },
+      { nodes: [1, 3], geometry: [origin, point(30, 0)] },
+      { nodes: [1, 4], geometry: [origin, point(-30, 0)] },
+      { nodes: [1, 5], geometry: [origin, point(0, 10)] },
+      { nodes: [5, 6], geometry: [point(0, 10), point(0, 40)] },
+      { nodes: [5, 7, 8], geometry: [point(0, 10), point(sign * 30, 10), point(sign * 60, 10)] },
+    ];
+    const mapped = overpassJunction(origin, { bearings: [180, 0], incoming: 0, outgoing: 1 }, roads);
+    assert.ok(mapped);
+    const route = [origin, point(0, 10), point(sign * 30, 10), point(sign * 60, 10)];
+    const direction = sign < 0 ? 'left' : 'right';
+    const diagram = complexJunction(origin, mapped, direction, route, roads);
+    assert.ok(diagram, direction);
+    assert.equal(complexJunction(origin, mapped, sign < 0 ? 'right' : 'left', route, roads), null);
+    const ambiguous = { nodes: [5, 9], geometry: [point(0, 10), point(sign * 30, 10.5)] };
+    assert.equal(complexJunction(origin, mapped, direction, route, [...roads, ambiguous]), null);
+  }
 });
 
 test('excludes walking and cycling paths from junction arms and road tracing', () => {

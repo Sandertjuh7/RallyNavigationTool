@@ -13,9 +13,14 @@ export type Instruction = {
 };
 
 const maneuverModifiers = new WeakMap<Instruction, string>();
+const maneuverRoutes = new WeakMap<Instruction, [number, number][]>();
 
 export function maneuverModifier(instruction: Instruction): string | undefined {
   return maneuverModifiers.get(instruction);
+}
+
+export function maneuverRoute(instruction: Instruction): [number, number][] | undefined {
+  return maneuverRoutes.get(instruction);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -144,6 +149,8 @@ export function generateInstructions(legs: unknown, waypointCount: number): Inst
         if (typeof step.maneuver.modifier === 'string') {
           maneuverModifiers.set(instruction, step.maneuver.modifier);
         }
+        const route = stepRouteGeometry(step);
+        if (route) maneuverRoutes.set(instruction, route);
         instructions.push(instruction);
         if (type === 'roundabout' || type === 'rotary') {
           roundaboutBearings.set(instruction, step.maneuver.bearing_before);

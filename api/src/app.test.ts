@@ -212,6 +212,48 @@ test('withholds junction diagrams when the displayed direction clearly conflicts
   }
 });
 
+test('uses the routed connector to draw a conflicting multi-node turn', async () => {
+  const [lon, lat] = [5.25, 52.15];
+  const coordinate = (east: number, north: number) => [
+    lon + east / (111320 * Math.cos(lat * Math.PI / 180)), lat + north / 111320,
+  ];
+  const geometry = (east: number, north: number) => {
+    const [lon, lat] = coordinate(east, north);
+    return { lon, lat };
+  };
+  overpassBody = { elements: [
+    { type: 'way', nodes: [1, 2], geometry: [geometry(0, 0), geometry(0, -30)] },
+    { type: 'way', nodes: [1, 3], geometry: [geometry(0, 0), geometry(30, 0)] },
+    { type: 'way', nodes: [1, 4], geometry: [geometry(0, 0), geometry(-30, 0)] },
+    { type: 'way', nodes: [1, 5], geometry: [geometry(0, 0), geometry(0, 10)] },
+    { type: 'way', nodes: [5, 6], geometry: [geometry(0, 10), geometry(0, 40)] },
+    { type: 'way', nodes: [5, 7, 8], geometry: [geometry(0, 10), geometry(-30, 10), geometry(-60, 10)] },
+  ] };
+  const route = structuredClone(validRoute);
+  const turn = route.routes[0].legs[0].steps[1];
+  const routedTurn = { ...turn,
+    intersections: [{ ...turn.intersections![0], out: 0 }],
+    geometry: { type: 'LineString', coordinates: [
+      coordinate(0, 0), coordinate(0, 10), coordinate(-30, 10), coordinate(-60, 10),
+    ] },
+  };
+  try {
+    upstreamBody = { ...route, routes: [{ ...route.routes[0], legs: [{ steps: [
+      route.routes[0].legs[0].steps[0], routedTurn, route.routes[0].legs[0].steps[2],
+    ] }] }] };
+    const response = await request({ waypoints: points });
+    const body = await response.json() as { instructions: { tulip: { kind: string; route: number[][] };
+      diagramReason: string | null }[] };
+    assert.equal(response.status, 200);
+    assert.equal(body.instructions[1].tulip.kind, 'complex-junction');
+    assert.ok(body.instructions[1].tulip.route.at(-1)![0] < -20);
+    assert.equal(body.instructions[1].diagramReason, null);
+  } finally {
+    upstreamBody = validRoute;
+    overpassBody = { elements: [] };
+  }
+});
+
 test('returns a full roundabout ring and all matched exit roads from OSM', async () => {
   const center: [number, number] = [5.25, 52.15];
   const ring = Array.from({ length: 8 }, (_, index) => {
