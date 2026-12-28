@@ -63,6 +63,7 @@ function App() {
   const dragRef = useRef<{ id: number; pointerId: number } | null>(null);
   const requestRef = useRef<AbortController | null>(null);
   const importRef = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [route, setRoute] = useState<Route | null>(null);
   const [routeError, setRouteError] = useState('');
@@ -331,12 +332,6 @@ function App() {
             )}
           </div>
 
-          <div className="import-route">
-            <label htmlFor="route-file">Load saved route</label>
-            <input id="route-file" type="file" accept=".json,application/json" onChange={importRoute} />
-            {importError && <p className="error" role="alert">{importError}</p>}
-          </div>
-
           <form className="coordinate-form" onSubmit={addCoordinates} noValidate>
             <h2>Add coordinates</h2>
             <p>Enter decimal degrees to add a point without using the map.</p>
@@ -359,6 +354,13 @@ function App() {
           <p className="notice">
             Routes are stored in memory until you export them.
           </p>
+          <div className="import-route">
+            <button className="instructions-button" type="button" onClick={() => fileInputRef.current?.click()}>
+              Load saved route
+            </button>
+            <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={importRoute} hidden />
+            {importError && <p className="error" role="alert">{importError}</p>}
+          </div>
         </section>
 
         <section className="map-panel" aria-label="Waypoint map">

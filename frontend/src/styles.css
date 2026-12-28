@@ -103,9 +103,7 @@ p { line-height: 1.5; }
 .route-controls p { font-size: 13px; margin: 8px 0 0; }
 .route-help { color: #718078; }
 .route-controls .error { color: #a3322b; }
-.import-route { margin-top: 20px; font-size: 13px; }
-.import-route label { display: block; font-weight: 700; margin-bottom: 8px; }
-.import-route input { max-width: 100%; }
+.import-route { font-size: 13px; }
 .import-route .error { color: #a3322b; }
 .instructions-button {
   width: 100%; margin-top: 10px; padding: 9px; border: 1px solid #264c3b;
