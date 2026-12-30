@@ -96,8 +96,10 @@ test('enriches all reported Coo to Spa maneuvers', async () => {
   }
   const junctions = instructions.slice(1, -1);
   assert.deepEqual(junctions.map((instruction) => instruction.tulip !== null), [true, true, true, true, true]);
-  assert.ok(junctions.filter((instruction) => instruction.tulip !== null)
-    .every((instruction) => instruction.diagramReason?.includes('Expanded road matching is experimental')));
+  // Place du Marais matches directly, so it needs no expanded-matching warning.
+  assert.deepEqual(junctions.map((instruction) =>
+    instruction.diagramReason?.includes('Expanded road matching is experimental') ?? false),
+  [true, true, true, true, false]);
 });
 
 test('keeps dense shape nodes but rejects disconnected or competing nearby junctions', () => {
