@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { complexJunction, matchOsmArms, overpassJunction, roundaboutTopology, routeArm } from './roadGeometry.js';
+import { complexJunction, enrichRoadGeometry, matchOsmArms, overpassJunction, roundaboutTopology, routeArm } from './roadGeometry.js';
 import { generateInstructions } from './instructions.js';
 
 const origin: [number, number] = [5, 52];
@@ -50,6 +50,78 @@ test('includes Overpass-only arms and rejects ambiguous selected routes', () => 
   assert.ok(mapped.bearings.some((value) => value === 90));
   assert.equal(overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 },
     [...ways, { nodes: [1, 11, 12, 13], geometry: north }]), null);
+});
+
+test('matches supplied Coo to Spa junctions without guessing the unresolved cases', () => {
+  const { ways, steps } = JSON.parse(readFileSync(new URL('../src/fixtures/coo-spa-junctions.json', import.meta.url), 'utf8')) as {
+    ways: { id: number; nodes: number[]; geometry: [number, number][]; tags: Record<string, unknown> }[];
+    steps: { maneuver: { location: [number, number] }; intersections: {
+      bearings: number[]; in: number; out: number;
+    }[] }[];
+  };
+  const results = steps.map(({ maneuver, intersections }) => {
+    const intersection = intersections[0];
+    return overpassJunction(maneuver.location, {
+      bearings: intersection.bearings, incoming: intersection.in, outgoing: intersection.out,
+    }, ways);
+  });
+  assert.deepEqual(results.map(Boolean), [true, true, false, true, false]);
+  assert.deepEqual(results.map((result) => result && [
+    result.bearings[result.incoming], result.bearings[result.outgoing],
+  ]), [[137, 310], [125, 306], null, [68, 246], null]);
+});
+
+test('enriches the reported Coo to Spa maneuvers and leaves ambiguous diagrams unavailable', async () => {
+  const { ways, steps } = JSON.parse(readFileSync(new URL('../src/fixtures/coo-spa-junctions.json', import.meta.url), 'utf8')) as {
+    ways: { id: number; nodes: number[]; geometry: [number, number][]; tags: Record<string, unknown> }[];
+    steps: { maneuver: { location: [number, number] } }[];
+  };
+  const start = steps[0].maneuver.location;
+  const end = steps.at(-1)!.maneuver.location;
+  const instructions = generateInstructions([{ steps: [
+    { distance: 0, maneuver: { type: 'depart', location: start, bearing_after: 0 } },
+    ...steps,
+    { distance: 0, maneuver: { type: 'arrive', location: end, bearing_before: 0 } },
+  ] }], 2);
+  assert.ok(instructions);
+  const fetchOriginal = globalThis.fetch;
+  const elements = ways.map((way) => ({
+    ...way, type: 'way', geometry: way.geometry.map(([lon, lat]) => ({ lon, lat })),
+  }));
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ elements }));
+    await enrichRoadGeometry(instructions, 'http://localhost/overpass');
+  } finally {
+    globalThis.fetch = fetchOriginal;
+  }
+  const junctions = instructions.slice(1, -1);
+  assert.deepEqual(junctions.map((instruction) => instruction.tulip !== null), [true, true, false, true, false]);
+  assert.ok(junctions.filter((instruction) => instruction.tulip !== null)
+    .every((instruction) => instruction.diagramReason?.includes('Expanded road matching is experimental')));
+  assert.ok(junctions.filter((instruction) => instruction.tulip === null)
+    .every((instruction) => instruction.diagramReason?.includes('could not all be matched')));
+});
+
+test('keeps dense shape nodes but rejects disconnected or competing nearby junctions', () => {
+  const roads = [
+    { nodes: [1, 2, 3, 4], geometry: [origin, point(0, 1), point(0, 3), point(0, 30)] },
+    { nodes: [1, 5], geometry: [origin, point(30, 0)] },
+    { nodes: [1, 6], geometry: [origin, point(0, -30)] },
+  ];
+  assert.ok(overpassJunction(origin, tulip, roads));
+  assert.equal(overpassJunction(origin, tulip, [...roads,
+    { nodes: [10, 11], geometry: [point(2, 1), point(30, 1)] }]), null);
+  assert.equal(overpassJunction(origin, tulip, [...roads,
+    { nodes: [3, 12], geometry: [point(0, 3), point(-30, 3)] }]), null);
+});
+
+test('rejects extended bearing matches when two curved arms could match', () => {
+  const roads = [
+    { nodes: [1, 2, 3], geometry: [origin, point(-4, 4), point(0, 24)] },
+    { nodes: [1, 4, 5], geometry: [origin, point(4, 4), point(0, 24)] },
+    { nodes: [1, 6], geometry: [origin, point(0, -30)] },
+  ];
+  assert.equal(overpassJunction(origin, { bearings: [0, 180], incoming: 1, outgoing: 0 }, roads), null);
 });
 
 test('follows the supplied Sterrenlaan and Fakkellaan turns through connected car-road junctions', () => {

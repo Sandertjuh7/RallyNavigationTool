@@ -31,7 +31,22 @@ The matcher finds a unique nearby OSM junction, follows each connected road
 until it reaches a branch or 24 metres, and samples each arm into six
 segments. It includes roads connected in Overpass even if OSRM did not
 report them. It matches OSRM bearings to the mapped arms, including the
-selected entry and exit. A road that stops early at a mapped branch or data
+selected entry and exit. If the initial directions cannot all be matched, it
+also checks directions along each sampled curved arm, accepting only unique,
+one-to-one matches. Chains of nearby shape nodes are allowed, but separate
+nearby junctions or disconnected nodes remain ambiguous. This heuristic does
+not prove that a match is correct. Diagrams that use it carry a visible
+verification warning.
+
+The initial Overpass query searches within 50 metres. Junctions that remain
+unmatched are retried together once at a radius of 100 metres; already matched
+junctions and roundabouts are not retried. A wider query may add useful data,
+but may also add ambiguity, increase latency and use more provider resources.
+Diagrams matched using the wider query also carry a verification warning.
+Each query has its own timeout and response size limit. A failed retry leaves
+the affected diagram unavailable and reports the failure.
+
+A road that stops early at a mapped branch or data
 boundary is drawn only as far as the mapped geometry permits;
 the generator does not guess the continuation. If data is missing, an arm is
 under three metres, a junction or match is ambiguous, or the provider fails,
@@ -104,7 +119,8 @@ diagram is unavailable, not that no junction exists. `diagramReason`
 contains the limitation or failure reason. Markers use `kind: "marker"`.
 
 The API sends up to 40 junction coordinates and up to 40 roundabout entry
-and exit pairs in a bounded Overpass query. See [api.md](api.md) for provider
+and exit pairs in the initial Overpass query; the retry covers only unmatched
+junctions. See [api.md](api.md) for provider
 configuration, privacy, and service limits. Rebuild and restart the API after
 changing it. Run `npm test` in `api`, and `npm test` plus `npm run build` in
 `frontend` when modifying these diagrams.

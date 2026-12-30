@@ -43,7 +43,10 @@ OSRM_URL=http://127.0.0.1:5000 npm start
 fragment; `OVERPASS_URL` follows the same restriction. The API reads them
 from its environment, not from requests. For each route this experimental
 branch sends up to 40 junction coordinates and up to 40 roundabout entry/exit
-pairs to Overpass in one query. The provider can see those locations and
+pairs to Overpass in an initial 50-metre-radius query. Unmatched junctions may
+be queried once more with a 100-metre radius. Each request has its own timeout
+and size limit, so an expanded lookup can increase latency and provider load.
+The provider can see those locations and
 your server's IP address. Do not use the public service for routes whose
 locations must remain private. Overpass
 may rate-limit or be unavailable; lookup is bounded by a 10-second timeout
@@ -121,8 +124,8 @@ A `warning` of `true` means the maneuver requires verification; diagram
 limitations and failures are described separately in `diagramReason`.
 Unknown turns are not silently invented. `tulip`
 is diagram data or `null` when no diagram is available. `diagramReason` is
-`null` or a human-readable explanation of why a diagram is unavailable or
-incomplete; see
+`null` or a human-readable warning or explanation of why a diagram is
+unavailable or incomplete; see
 the [tulip generator documentation](tulip-generator.md).
 On this experiment branch, road diagrams use Overpass
 geometry and OSRM route matching. A roundabout tulip contains `topology`;

@@ -133,11 +133,19 @@ function osmArmCandidates(origin: Coordinate, ways: Way[]): { bearing: number; c
     node = nearby[0];
   } else {
     const junctions = nearby.filter((id) => (neighbors.get(id)?.size ?? 0) >= 3);
-    // Ignore only adjacent shape nodes; separate nearby junctions remain ambiguous.
-    if (junctions.length !== 1 || nearby.some((id) => id !== junctions[0] &&
-      (neighbors.get(id)?.size !== 2 || !neighbors.get(junctions[0])?.has(id)))) {
-      return null;
+    if (junctions.length !== 1) return null;
+    const nearbyNodes = new Set(nearby);
+    const connected = new Set([junctions[0]]);
+    const pending = [junctions[0]];
+    for (let index = 0; index < pending.length; index++) {
+      for (const neighbor of neighbors.get(pending[index]) ?? []) {
+        if (nearbyNodes.has(neighbor) && !connected.has(neighbor) && neighbors.get(neighbor)?.size === 2) {
+          connected.add(neighbor);
+          pending.push(neighbor);
+        }
+      }
     }
+    if (connected.size !== nearbyNodes.size) return null;
     node = junctions[0];
   }
   const candidates: { bearing: number; coordinates: Coordinate[] }[] = [];
@@ -176,7 +184,8 @@ export function matchOsmArms(origin: Coordinate, tulip: JunctionTulip, ways: Way
   });
 }
 
-export function overpassJunction(origin: Coordinate, tulip: JunctionTulip, ways: Way[]): JunctionTulip | null {
+function junctionMatch(origin: Coordinate, tulip: JunctionTulip, ways: Way[]):
+  { tulip: JunctionTulip; extended: boolean } | null {
   const candidates = osmArmCandidates(origin, ways);
   if (!candidates || candidates.length < 2 || candidates.length > 64) return null;
   const bearings = candidates.map(({ bearing }) => Math.round(bearing) % 360);
@@ -187,16 +196,59 @@ export function overpassJunction(origin: Coordinate, tulip: JunctionTulip, ways:
   const arms = candidates.map(({ bearing, coordinates }) =>
     sampleArm(coordinates[0], coordinates, bearing, 'openstreetmap', true));
   if (arms.some((arm) => !arm)) return null;
-  const matches = tulip.bearings.map((bearing) => {
+  let matches = tulip.bearings.map((bearing) => {
     const ranked = candidates.map((candidate, index) => ({ index, score: difference(candidate.bearing, bearing) }))
       .filter(({ score }) => score <= 20).sort((a, b) => a.score - b.score);
     if (!ranked.length || (ranked[1] && ranked[1].score - ranked[0].score < 5)) return null;
     return ranked[0].index;
   });
+  const extended = matches.some((match) => match === null);
+  if (extended) {
+    matches = tulip.bearings.map((bearing) => {
+      const compatible = candidates.flatMap((candidate, index) => {
+        const points = [candidate.bearing, ...arms[index]!.points.filter(([east, north]) =>
+          Math.hypot(east, north) >= 1).map(([east, north]) =>
+          (Math.atan2(east, north) * 180 / Math.PI + 360) % 360)];
+        return points.some((angle) => difference(angle, bearing) <= 20) ? [index] : [];
+      });
+      return compatible.length === 1 ? compatible[0] : null;
+    });
+  }
   if (matches.some((match) => match === null) || new Set(matches).size !== matches.length) return null;
   const incoming = matches[tulip.incoming], outgoing = matches[tulip.outgoing];
   if (incoming === null || outgoing === null) return null;
-  return { bearings, arms, incoming, outgoing };
+  return { tulip: { bearings, arms, incoming, outgoing }, extended };
+}
+
+export function overpassJunction(origin: Coordinate, tulip: JunctionTulip, ways: Way[]): JunctionTulip | null {
+  return junctionMatch(origin, tulip, ways)?.tulip ?? null;
+}
+
+async function fetchRoadWays(endpoint: string, locations: Coordinate[], radius: number): Promise<Way[]> {
+  const query = `[out:json][timeout:8];(${locations.map(([lon, lat]) =>
+    `way(around:${radius},${lat},${lon})["highway"];`).join('')});out body geom;`;
+  const response = await fetch(endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded',
+      'User-Agent': 'RallyNavigationTool/0.1 (https://github.com/Sandertjuh7/RallyNavigationTool)' },
+    body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok || !response.body) throw new Error(`Overpass returned HTTP ${response.status}`);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_RESPONSE_BYTES) {
+      await reader.cancel();
+      throw new Error('Overpass response exceeded the size limit');
+    }
+    chunks.push(value);
+  }
+  const ways = parseWays(JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown);
+  if (!ways) throw new Error('Overpass returned invalid or incomplete geometry');
+  return ways;
 }
 
 function conflictsWithDiagram(tulip: JunctionTulip, modifier: string | undefined): boolean {
@@ -672,52 +724,52 @@ export async function enrichRoadGeometry(instructions: Instruction[], endpoint: 
           ? [tulip.entryLocation!, tulip.exitLocation!] : [];
       }),
     ];
-    const query = `[out:json][timeout:8];(${locations.map(([lon, lat]) =>
-      `way(around:50,${lat},${lon})["highway"];`).join('')});out body geom;`;
     try {
-      const response = await fetch(endpoint, {
-        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': 'RallyNavigationTool/0.1 (https://github.com/Sandertjuh7/RallyNavigationTool)' },
-        body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(10000),
-      });
-      if (!response.ok || !response.body) throw new Error(`Overpass returned HTTP ${response.status}`);
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.length;
-        if (total > MAX_RESPONSE_BYTES) {
-          await reader.cancel();
-          throw new Error('Overpass response exceeded the size limit');
-        }
-        chunks.push(value);
-      }
-      ways = parseWays(JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown);
-      if (!ways) throw new Error('Overpass returned invalid or incomplete geometry');
+      ways = await fetchRoadWays(endpoint, locations, 50);
     } catch (error) {
       failure = 'OpenStreetMap road geometry could not be retrieved.';
       console.error('Road geometry lookup failed:', error);
     }
   }
+  let expandedWays: Way[] | null = null;
+  let expandedFailure = false;
+  if (ways) {
+    const missing = selected.filter((instruction) => {
+      const tulip = instruction.tulip;
+      return tulip !== null && !('kind' in tulip) && !overpassJunction(instruction.location, tulip, ways!);
+    });
+    if (missing.length) {
+      try {
+        expandedWays = await fetchRoadWays(endpoint, missing.map(({ location }) => location), 100);
+      } catch (error) {
+        expandedFailure = true;
+        console.error('Expanded road geometry lookup failed:', error);
+      }
+    }
+  }
   for (const [index, instruction] of junctions.entries()) {
     const tulip = instruction.tulip;
     if (!tulip || 'kind' in tulip) continue;
-    const mapped = ways && index < MAX_JUNCTIONS ? overpassJunction(instruction.location, tulip, ways) : null;
+    const initial = ways && index < MAX_JUNCTIONS ? junctionMatch(instruction.location, tulip, ways) : null;
+    const mapped = initial ?? (expandedWays && index < MAX_JUNCTIONS
+      ? junctionMatch(instruction.location, tulip, expandedWays) : null);
+    const matchedWays = initial ? ways : expandedWays;
+    const warning = mapped && (mapped.extended || !initial)
+      ? 'Expanded road matching is experimental. Verify this junction before using the roadbook.' : null;
     if (!mapped) {
       instruction.tulip = null;
       instruction.diagramReason = failure ?? (index >= MAX_JUNCTIONS
         ? 'Overpass road geometry lookup limit reached.'
-        : 'Overpass roads could not all be matched reliably to the route intersection.');
-    } else if (conflictsWithDiagram(mapped, maneuverModifier(instruction))) {
-      instruction.tulip = ways ? complexJunction(instruction.location, mapped,
-        maneuverModifier(instruction), maneuverRoute(instruction), ways) : null;
-      instruction.diagramReason = instruction.tulip ? null :
+        : expandedFailure ? 'Overpass roads could not be matched reliably, and the expanded lookup failed.'
+          : 'Overpass roads could not all be matched reliably to the route intersection.');
+    } else if (conflictsWithDiagram(mapped.tulip, maneuverModifier(instruction))) {
+      instruction.tulip = matchedWays ? complexJunction(instruction.location, mapped.tulip,
+        maneuverModifier(instruction), maneuverRoute(instruction), matchedWays) : null;
+      instruction.diagramReason = instruction.tulip ? warning :
         'The drawn direction may conflict with the instruction. Verify this junction on the map before using the roadbook.';
     } else {
-      instruction.tulip = mapped;
-      instruction.diagramReason = null;
+      instruction.tulip = mapped.tulip;
+      instruction.diagramReason = warning;
     }
   }
   for (const [index, instruction] of roundabouts.entries()) {

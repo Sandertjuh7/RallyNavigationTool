@@ -1,6 +1,6 @@
 # Rally Navigation Tool: architecture
 
-This document describes the current `experiment/complex-junction-clarity`
+This document describes the current `experiment/adaptive-junction-matching`
 branch. Its junction and roundabout diagrams are experimental, and the route
 hub described below is a future idea, not an implemented service. See the
 [frontend](frontend.md), [API](api.md), and

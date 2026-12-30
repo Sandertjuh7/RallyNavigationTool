@@ -15,6 +15,9 @@ let upstreamBody: unknown;
 let overpassBody: unknown = { elements: [] };
 let overpassStatus = 200;
 let overpassQuery = '';
+let overpassQueries: string[] = [];
+let expandedOverpassBody: unknown | undefined;
+let expandedOverpassStatus = 200;
 const points = [{ latitude: 52.1, longitude: 5.2 }, { latitude: 52.2, longitude: 5.3 }];
 const validRoute = {
   code: 'Ok',
@@ -45,8 +48,10 @@ before(async () => {
       request.on('data', (chunk: Buffer) => chunks.push(chunk));
       request.on('end', () => {
         overpassQuery = new URLSearchParams(Buffer.concat(chunks).toString()).get('data') ?? '';
-        response.writeHead(overpassStatus, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify(overpassBody));
+        overpassQueries.push(overpassQuery);
+        const expanded = overpassQuery.includes('around:100,');
+        response.writeHead(expanded ? expandedOverpassStatus : overpassStatus, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify(expanded && expandedOverpassBody !== undefined ? expandedOverpassBody : overpassBody));
       });
       return;
     }
@@ -87,7 +92,41 @@ test('calculates route using ordered longitude,latitude coordinates and GeoJSON'
     ],
   });
   assert.equal(upstreamPath, '/osrm/route/v1/driving/5.2,52.1;5.3,52.2?overview=full&geometries=geojson&steps=true');
-  assert.match(overpassQuery, /around:50,52\.15,5\.25/);
+  assert.ok(overpassQueries.some((query) => /around:50,52\.15,5\.25/.test(query)));
+});
+
+test('retries unmatched junctions in a larger area and reports retry failures', async () => {
+  const [lon, lat] = [5.25, 52.15];
+  const point = (east: number, north: number) => ({
+    lon: lon + east / (111320 * Math.cos(lat * Math.PI / 180)), lat: lat + north / 111320,
+  });
+  const roads = { elements: [[0, 30], [30, 0], [0, -30], [-30, 0]].map(([east, north], index) => ({
+    type: 'way', nodes: [1, index + 2], geometry: [point(0, 0), point(east, north)],
+  })) };
+  upstreamBody = validRoute;
+  overpassBody = { elements: roads.elements.slice(0, 3) };
+  expandedOverpassBody = roads;
+  overpassQueries = [];
+  try {
+    const response = await request({ waypoints: points });
+    const body = await response.json() as { instructions: { tulip: unknown; diagramReason: string | null }[] };
+    assert.ok(body.instructions[1].tulip);
+    assert.match(body.instructions[1].diagramReason ?? '', /Expanded road matching is experimental/);
+    assert.equal(overpassQueries.length, 2);
+    assert.match(overpassQueries[0], /around:50,52\.15,5\.25/);
+    assert.match(overpassQueries[1], /around:100,52\.15,5\.25/);
+
+    expandedOverpassStatus = 503;
+    const failed = await request({ waypoints: points });
+    const failedBody = await failed.json() as { instructions: { tulip: unknown; diagramReason: string }[] };
+    assert.equal(failed.status, 200);
+    assert.equal(failedBody.instructions[1].tulip, null);
+    assert.match(failedBody.instructions[1].diagramReason, /expanded lookup failed/);
+  } finally {
+    expandedOverpassBody = undefined;
+    expandedOverpassStatus = 200;
+    overpassBody = { elements: [] };
+  }
 });
 
 test('uses Overpass geometry for all junction arms and reports provider failure', async () => {
@@ -107,6 +146,7 @@ test('uses Overpass geometry for all junction arms and reports provider failure'
     { type: 'way', nodes: [5, 51], geometry: [geometry(10, 0), geometry(10, 20)], tags: { highway: 'cycleway' } },
   ] };
   upstreamBody = validRoute;
+  overpassQueries = [];
   const response = await request({ waypoints: points });
   const body = await response.json() as { instructions: { tulip: { arms: { source: string; points: [number, number][] }[] }; diagramReason: string | null }[] };
   assert.equal(response.status, 200);
@@ -114,6 +154,7 @@ test('uses Overpass geometry for all junction arms and reports provider failure'
     ['openstreetmap', 'openstreetmap', 'openstreetmap', 'openstreetmap']);
   assert.ok(body.instructions[1].tulip.arms[1].points[5][1] > 1);
   assert.equal(body.instructions[1].diagramReason, null);
+  assert.equal(overpassQueries.length, 1, 'a matched junction does not trigger an expanded lookup');
 
   for (const [modifier, out] of [['left', 3], ['right', 1]] as const) {
     const route = structuredClone(validRoute);

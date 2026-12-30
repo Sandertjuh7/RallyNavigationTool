@@ -1,7 +1,7 @@
 # Rally Navigation Tool: documentation and decision record
 
 This file records decisions reflected in the current
-`experiment/complex-junction-clarity` branch and how to keep the project
+`experiment/adaptive-junction-matching` branch and how to keep the project
 understandable as it evolves. Planned features are identified separately.
 
 ## Current decisions

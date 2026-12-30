@@ -100,7 +100,8 @@ OpenStreetMap and OSRM attribution on the map. Review the
 and choose an appropriate provider before production use. When calculating a
 route, waypoint coordinates are sent to the API and its OSRM provider.
 On this branch, up to 40 junction coordinates and 40 roundabout entry/exit
-pairs are also sent to the configured Overpass service; see [api.md](api.md).
+pairs are also sent to the configured Overpass service. An expanded lookup
+may send unmatched junction locations a second time; see [api.md](api.md).
 The frontend sends the snapped start and finish coordinates to the public
 Nominatim reverse-geocoding service to obtain approximate city and street
 names. Results depend on OSM data and should be checked. Failed lookups are
