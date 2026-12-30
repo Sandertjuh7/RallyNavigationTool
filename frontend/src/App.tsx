@@ -6,6 +6,7 @@ import { isTulip, TulipDiagram } from './TulipDiagram';
 import { isRoute, MAX_ROUTE_FILE_BYTES, parseRouteFile, routeFileName, serializeRoute } from './routeFile';
 import type { RoadbookHeader, Route } from './routeFile';
 import { reverseGeocode } from './reverseGeocode';
+import { waypointLabel, waypointMarker } from './waypointDisplay';
 
 type Waypoint = {
   id: number;
@@ -35,19 +36,13 @@ function FitImportedRoute({ route, waypoints }: { route: Route | null; waypoints
   return null;
 }
 
-function waypointIcon(number: number) {
+function waypointIcon(marker: string) {
   return divIcon({
     className: 'waypoint-marker',
-    html: `<span>${number}</span>`,
+    html: `<span>${marker}</span>`,
     iconSize: [32, 32],
     iconAnchor: [16, 16],
   });
-}
-
-function waypointLabel(index: number, count: number) {
-  if (index === 0) return 'Start';
-  if (index === count - 1) return 'Finish';
-  return `Checkpoint ${index}`;
 }
 
 function App() {
@@ -333,7 +328,7 @@ function App() {
                       onPointerCancel={(event) => endDrag(event, true)}
                       onLostPointerCapture={(event) => endDrag(event, true)}
                     >&#8942;&#8942;</button>
-                    <span className="point-number" aria-hidden="true">{index + 1}</span>
+                    <span className="point-number" aria-hidden="true">{waypointMarker(index, waypoints.length)}</span>
                     <div className="point-details">
                       <strong>{waypointLabel(index, waypoints.length)}</strong>
                       <span>{point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}</span>
@@ -429,7 +424,7 @@ function App() {
               <Marker
                 key={`${point.id}-${index}`}
                 position={[point.latitude, point.longitude]}
-                icon={waypointIcon(index + 1)}
+                icon={waypointIcon(waypointMarker(index, waypoints.length))}
                 title={waypointLabel(index, waypoints.length)}
                 alt={waypointLabel(index, waypoints.length)}
               />

@@ -27,8 +27,9 @@ The development proxy is not a production server configuration.
 ## Using the map
 
 - Click the map or enter decimal-degree coordinates to add waypoints.
-- The first point is Start, the last is Finish, and intermediate points are
-  numbered checkpoints. A single point is labelled Start.
+- The first point is Start (`S`), the last is Finish (`F`), and intermediate
+  checkpoints are numbered from 1. The map markers and sidebar badges match
+  these labels. A single point is labelled Start (`S`).
 - Drag a waypoint's dotted handle to reorder it, or focus the handle and use
   the up and down arrow keys. Remove individual points or clear them all.
 - With 2 to 50 waypoints, select **Calculate driving route**. The map shows
@@ -80,7 +81,7 @@ errors are shown alongside the calculate button.
 ## How it works
 
 `src/App.tsx` owns waypoint order and route state. React Leaflet displays the
-map, numbered waypoint markers, and the calculated route. When the user
+map, waypoint markers, and the calculated route. When the user
 requests a route, the frontend sends the waypoint coordinates to
 `POST /api/routes`, validates the response, and converts its GeoJSON
 `[longitude, latitude]` coordinates to Leaflet's `[latitude, longitude]`
