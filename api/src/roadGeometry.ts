@@ -44,6 +44,7 @@ function difference(a: number, b: number): number {
 }
 
 function isDiagramRoad(way: Way): boolean {
+  if (way.tags?.service === 'driveway' && (way.tags.access === 'private' || way.tags.access === 'no')) return false;
   return typeof way.tags?.highway !== 'string' || !NON_ROAD_HIGHWAYS.has(way.tags.highway);
 }
 
@@ -65,7 +66,8 @@ export function sampleArm(
   for (let i = 1; i < points.length && samples.length < ARM_SEGMENTS; i++) {
     const length = distance(points[i - 1], points[i]);
     while (length > 0 && samples.length < ARM_SEGMENTS &&
-      travelled + length >= (samples.length + 1) * sampleLength / ARM_SEGMENTS) {
+      // The tolerance keeps rounding from dropping the final sample of a short arm.
+      travelled + length >= (samples.length + 1) * sampleLength / ARM_SEGMENTS - 1e-9) {
       const ratio = ((samples.length + 1) * sampleLength / ARM_SEGMENTS - travelled) / length;
       samples.push([
         points[i - 1][0] + (points[i][0] - points[i - 1][0]) * ratio,

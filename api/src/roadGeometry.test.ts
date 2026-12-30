@@ -52,7 +52,7 @@ test('includes Overpass-only arms and rejects ambiguous selected routes', () => 
     [...ways, { nodes: [1, 11, 12, 13], geometry: north }]), null);
 });
 
-test('matches supplied Coo to Spa junctions without guessing the unresolved cases', () => {
+test('matches all supplied Coo to Spa junctions', () => {
   const { ways, steps } = JSON.parse(readFileSync(new URL('../src/fixtures/coo-spa-junctions.json', import.meta.url), 'utf8')) as {
     ways: { id: number; nodes: number[]; geometry: [number, number][]; tags: Record<string, unknown> }[];
     steps: { maneuver: { location: [number, number] }; intersections: {
@@ -65,13 +65,13 @@ test('matches supplied Coo to Spa junctions without guessing the unresolved case
       bearings: intersection.bearings, incoming: intersection.in, outgoing: intersection.out,
     }, ways);
   });
-  assert.deepEqual(results.map(Boolean), [true, true, false, true, false]);
+  assert.deepEqual(results.map(Boolean), [true, true, true, true, true]);
   assert.deepEqual(results.map((result) => result && [
     result.bearings[result.incoming], result.bearings[result.outgoing],
-  ]), [[137, 310], [125, 306], null, [68, 246], null]);
+  ]), [[137, 310], [125, 306], [167, 336], [68, 246], [212, 32]]);
 });
 
-test('enriches the reported Coo to Spa maneuvers and leaves ambiguous diagrams unavailable', async () => {
+test('enriches all reported Coo to Spa maneuvers', async () => {
   const { ways, steps } = JSON.parse(readFileSync(new URL('../src/fixtures/coo-spa-junctions.json', import.meta.url), 'utf8')) as {
     ways: { id: number; nodes: number[]; geometry: [number, number][]; tags: Record<string, unknown> }[];
     steps: { maneuver: { location: [number, number] } }[];
@@ -95,11 +95,9 @@ test('enriches the reported Coo to Spa maneuvers and leaves ambiguous diagrams u
     globalThis.fetch = fetchOriginal;
   }
   const junctions = instructions.slice(1, -1);
-  assert.deepEqual(junctions.map((instruction) => instruction.tulip !== null), [true, true, false, true, false]);
+  assert.deepEqual(junctions.map((instruction) => instruction.tulip !== null), [true, true, true, true, true]);
   assert.ok(junctions.filter((instruction) => instruction.tulip !== null)
     .every((instruction) => instruction.diagramReason?.includes('Expanded road matching is experimental')));
-  assert.ok(junctions.filter((instruction) => instruction.tulip === null)
-    .every((instruction) => instruction.diagramReason?.includes('could not all be matched')));
 });
 
 test('keeps dense shape nodes but rejects disconnected or competing nearby junctions', () => {
@@ -113,6 +111,18 @@ test('keeps dense shape nodes but rejects disconnected or competing nearby junct
     { nodes: [10, 11], geometry: [point(2, 1), point(30, 1)] }]), null);
   assert.equal(overpassJunction(origin, tulip, [...roads,
     { nodes: [3, 12], geometry: [point(0, 3), point(-30, 3)] }]), null);
+});
+
+test('ignores private driveways when matching a junction', () => {
+  const roads = [
+    { nodes: [1, 2], geometry: [origin, point(0, 30)] },
+    { nodes: [1, 3], geometry: [origin, point(30, 0)] },
+    { nodes: [1, 4], geometry: [origin, point(0, -30)] },
+  ];
+  const driveway = (access: string) => ({ nodes: [10, 11], geometry: [point(2, 1), point(30, 1)],
+    tags: { highway: 'service', service: 'driveway', access } });
+  assert.equal(overpassJunction(origin, tulip, [...roads, driveway('private')])?.bearings.length, 3);
+  assert.equal(overpassJunction(origin, tulip, [...roads, driveway('yes')]), null);
 });
 
 test('rejects extended bearing matches when two curved arms could match', () => {

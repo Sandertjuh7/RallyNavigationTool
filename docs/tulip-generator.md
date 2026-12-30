@@ -14,8 +14,9 @@ restrictions, lane markings, and signage are not depicted. OSRM and Overpass
 may use different versions of OpenStreetMap.
 
 Ways tagged as cycleways, footways, paths, steps, pedestrian ways, bridleways or
-busways are excluded from junction and roundabout diagrams. This relies on
-OSM tags and does not determine legal vehicle access: restricted physical
+busways are excluded from junction and roundabout diagrams, as are driveways
+tagged `access=private` or `access=no`. This relies on
+OSM tags and does not determine legal vehicle access: other restricted physical
 roads can still appear. If a route bearing cannot be matched after filtering,
 the junction diagram remains unavailable rather than guessing.
 
