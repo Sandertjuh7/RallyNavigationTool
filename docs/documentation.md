@@ -1,31 +1,32 @@
 # Rally Navigation Tool: documentation and decision record
 
-Status: planning draft. This file records current decisions and how to keep
-the project understandable as it evolves.
+This file records decisions reflected in the current
+`experiment/complex-junction-clarity` branch and how to keep the project
+understandable as it evolves. Planned features are identified separately.
 
 ## Current decisions
 
 | Decision | Status | Why / implications |
 | --- | --- | --- |
-| Web frontend and Node.js API use TypeScript | User requirement | Common language and reusable domain definitions; still validate data at runtime. |
-| Select waypoints and route along roads | User requirement | The organizer need not manually draw every road segment; a routing service is needed. |
-| Render tulip diagrams, instructions, and distances | User requirement | A useful rallybook needs both visual and textual navigation cues. |
-| Export a PDF and save/reopen local route files | User requirement | The first release works without accounts or server-side route storage. |
-| Defer accounts, shared routes, and a route hub | User requirement | Keep the first release focused while preserving an extensible route model. |
-| Use suitable online services behind adapters | Proposed | Reuse existing map, routing, and road data rather than rebuilding them. Verify policies, compatibility, availability, and costs before choosing. |
-| Generate PDF in the browser from structured situations | Proposed | Preview and export share the same data, without requiring server-side file storage. Validate layout and accessibility before committing to a library. |
-| Store a versioned snapshot in the local route file | Proposed | Reopening a saved route does not silently change its historical route or instructions when map data changes. |
-| Keep generation separate from route/topology retrieval | Proposed | The requested API accepts intersection information; provider-specific data does not leak into instruction generation. |
+| Web frontend and Node.js API use TypeScript | Implemented | A common language supports maintainability; external and file data are still validated at runtime. |
+| Select waypoints and route along roads | Implemented | OSRM calculates a driving route rather than requiring the organizer to draw every road segment. |
+| Render instructions, distances, and tulip diagrams | Implemented, experimental | The roadbook combines visual and textual cues; diagrams require manual verification and can be unavailable. |
+| Save/reopen local route files and print or save PDF | Implemented | A versioned JSON snapshot and browser print dialog avoid accounts and server-side route storage. PDF availability depends on the browser. |
+| Defer accounts, shared routes, and a route hub | Planned for later | Keep the current application focused; the future backend and storage design remain open. |
+| Use OpenStreetMap tiles, OSRM, Overpass and Nominatim | Implemented defaults | Reuse existing services and map data rather than rebuilding them. OSRM, Overpass and reverse-geocoding endpoints are configurable; verify provider policies, privacy, compatibility and costs. |
+| Store a versioned snapshot in the local route file | Implemented | Import restores saved route and instructions without silently recalculating them when map data changes; the snapshot may be stale. |
+| Keep generation separate from route/topology retrieval | Future design possibility | The current API combines these responsibilities in one route request; it does not expose a separate intersection-generation endpoint. |
 
-Proposals are not finalized technology selections. Update this record when
-decisions change, including alternatives and consequences.
+Update this record when decisions change, including alternatives and
+consequences. Provider defaults are development choices, not commitments to
+use public infrastructure in production.
 
 ## Suggested repository documentation
 
 As the project develops, maintain or create:
 
-- `README.md`: purpose, user-facing scope, setup and run instructions when
-  implemented, links to deeper documentation, and attribution requirements.
+- `README.md`: purpose, user-facing scope, and links to setup and deeper
+  documentation.
 - `docs/architecture.md`: C4 C1/C2/C3 diagrams, system boundaries, data flows,
   interfaces, error handling, security/privacy, and future hub boundaries.
 - `docs/frontend.md`: frontend setup, map interactions, and route display.
@@ -37,10 +38,10 @@ As the project develops, maintain or create:
 - `docs/decisions/`: one short architecture decision record per significant
   decision, with context, decision, alternatives, consequences, status, and
   links to superseding decisions.
-- `docs/route-format.md`: versioned file schema, validation, provenance,
-  compatibility, migration, and example once the schema is specified.
+- `docs/route-format.md`: a possible dedicated description of the existing
+  versioned file schema, validation, compatibility, and future migrations.
 - `docs/operations.md`: deployment, provider configuration and terms, monitoring,
-  limits, troubleshooting, and dependency updates once implementation exists.
+  limits, troubleshooting, and dependency updates if a dedicated guide is needed.
 
 Avoid writing speculative setup commands or claiming unimplemented features
 exist. The actual documentation locations can be adjusted to repository

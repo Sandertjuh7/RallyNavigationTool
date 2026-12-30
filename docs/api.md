@@ -42,16 +42,17 @@ OSRM_URL=http://127.0.0.1:5000 npm start
 `OSRM_URL` must be an HTTP(S) URL without credentials, a query string, or a
 fragment; `OVERPASS_URL` follows the same restriction. The API reads them
 from its environment, not from requests. For each route this experimental
-branch sends up to 40 junction coordinates and roundabout entry/exit
-locations to Overpass in one query. The provider can see those locations and
+branch sends up to 40 junction coordinates and up to 40 roundabout entry/exit
+pairs to Overpass in one query. The provider can see those locations and
 your server's IP address. Do not use the public service for routes whose
 locations must remain private. Overpass
 may rate-limit or be unavailable; lookup is bounded by a 10-second timeout
-and a 2 MB response limit. Missing geometry falls back to straight lines with
-a visible explanation. Public service availability and usage policies apply;
-use an appropriate self-hosted endpoint for heavier use. If `PORT`
-changes, update the frontend development proxy or deployment configuration to
-match; see [frontend.md](frontend.md).
+and a 2 MB response limit. If geometry is missing or cannot be matched
+reliably, the affected diagram is unavailable with an explanation; the route
+and text instructions can still be returned. Public service availability and
+usage policies apply; use an appropriate self-hosted endpoint for heavier use.
+If `PORT` changes, update the frontend development proxy or deployment
+configuration to match; see [frontend.md](frontend.md).
 
 ## Calculate a route
 
@@ -123,12 +124,14 @@ is diagram data or `null` when no diagram is available. `diagramReason` is
 `null` or a human-readable explanation of why a diagram is unavailable or
 incomplete; see
 the [tulip generator documentation](tulip-generator.md).
-On the Overpass-only intersection experiment, road diagrams use Overpass
+On this experiment branch, road diagrams use Overpass
 geometry and OSRM route matching. A roundabout tulip contains `topology`;
 unmatched or unavailable diagrams are `null` with an explanation.
-Mapped topologies may also include `pairedArms`, pairs of arm indices that
-can be displayed as a single schematic road; the original arms remain in
-the response.
+Mapped topologies may also include `pairedArms` or `groupedArms`, groups of
+arm indices that can be displayed as single schematic roads; the original
+arms remain in the response. Conflicting directions can instead produce a
+`kind: "complex-junction"` diagram with connected roads and the selected
+route, when the mapped route can be matched reliably.
 
 Every successful response includes a non-empty `instructions` array. Each
 instruction has a string `text` and `type`, a two-number `location`, finite
@@ -192,11 +195,12 @@ To check your setup:
 3. It requests `route/v1/driving` with `overview=full`,
    `geometries=geojson`, and `steps=true`. A ten-second timeout is applied
    to the provider request.
-4. It checks the provider response and returns the first route's validated
-   geometry, distance, and duration. `src/instructions.ts` validates each leg
+4. It checks the provider response. `src/instructions.ts` validates each leg
    and generates text from its OSRM maneuvers, including roundabout exits when
-   supplied. Invalid or failed responses are reported explicitly rather than
-   producing a route.
+   supplied. `src/roadGeometry.ts` requests Overpass roads and enriches supported
+   diagrams or supplies a reason when matching fails. The API returns the
+   validated first route, its instructions and diagram data. Invalid or failed
+   OSRM responses are reported explicitly rather than producing a route.
 
 OSRM snaps waypoints to its road network. Its driving profile and available
 map data determine the route, which may not exactly pass through the selected

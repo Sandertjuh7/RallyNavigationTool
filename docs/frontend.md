@@ -39,7 +39,7 @@ The development proxy is not a production server configuration.
   the preceding instruction, distance to go, and early tulip diagrams for
   supported junctions. Unavailable diagrams have empty direction cells and
   an explanation when available, with a generic warning for older API versions.
-  On the Overpass-only experiment, intersection and roundabout diagrams use
+  On this experiment branch, intersection and roundabout diagrams use
   mapped Overpass roads; diagrams are unavailable when matching is uncertain.
   A subdued notice below the roadbook explains that instructions are
   computer-generated and real-world signs, rules and conditions take
@@ -50,8 +50,9 @@ The development proxy is not a production server configuration.
   JSON; it is not stored across page reloads without exporting. The header
   also appears on printed and PDF roadbooks.
   U-turn diagrams are unavailable. Roundabouts use a schematic circle and
-  straight radial roads; supported opposite carriageways may be shown as one line. These diagrams
-  remain experimental, so verify every exit before producing a roadbook.
+  straight radial roads; supported same-direction and opposite carriageways
+  may be grouped as one line. These diagrams remain experimental, so verify
+  every exit before producing a roadbook.
   The first partial distance is zero.
   Distances are displayed in kilometres to two decimal places. Distance to go
   is the route's total distance minus the cumulative step distance, limited
@@ -66,8 +67,9 @@ The development proxy is not a production server configuration.
 - Use **Load saved route** in the sidebar to restore an exported JSON file,
   including waypoints and instructions, without requesting a new route. An
   invalid or unsupported file leaves the current route unchanged. Files are
-  limited to 10 MB for both import and export. Imported data can be out of
-  date; check it before driving.
+  limited to 10 MB for both import and export. If saved start or finish names
+  are missing, their route coordinates are sent to the reverse-geocoding
+  service on import. Imported data can be out of date; check it before driving.
 - Routes remain in memory until exported and are lost on reload. See
   [tulip-generator.md](tulip-generator.md) for diagram limitations.
 
@@ -96,8 +98,8 @@ OpenStreetMap and OSRM attribution on the map. Review the
 [tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
 and choose an appropriate provider before production use. When calculating a
 route, waypoint coordinates are sent to the API and its OSRM provider.
-On the experimental curved-geometry branch, up to 40 junction coordinates
-are also sent to the configured Overpass service; see [api.md](api.md).
+On this branch, up to 40 junction coordinates and 40 roundabout entry/exit
+pairs are also sent to the configured Overpass service; see [api.md](api.md).
 The frontend sends the snapped start and finish coordinates to the public
 Nominatim reverse-geocoding service to obtain approximate city and street
 names. Results depend on OSM data and should be checked. Failed lookups are

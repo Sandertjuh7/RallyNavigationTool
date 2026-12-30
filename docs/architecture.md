@@ -1,49 +1,46 @@
-# Rally Navigation Tool: architecture draft
+# Rally Navigation Tool: architecture
 
-Status: proposed design, not an implementation. Last updated: 2026-12-22.
-
-The map frontend and driving-route API now include text maneuvers and an
-early tulip preview for supported OSRM junctions. The diagrams describe the
-broader target architecture; complete intersection context, rallybook exports,
-and the future hub are not yet implemented. See the
-[tulip generator documentation](tulip-generator.md) for limitations and
-the [API documentation](api.md) for the current route
-contract and setup, and the [frontend documentation](frontend.md) for the map.
+This document describes the current `experiment/complex-junction-clarity`
+branch. Its junction and roundabout diagrams are experimental, and the route
+hub described below is a future idea, not an implemented service. See the
+[frontend](frontend.md), [API](api.md), and
+[tulip generator](tulip-generator.md) documentation for details and limits.
 
 ## Purpose and scope
 
-The initial web application lets a rally organizer choose points on an
-OpenStreetMap-based map, calculate a road-following route, inspect a rallybook,
-download and reopen an editable route file, and export the rallybook to PDF.
-The rallybook contains tulip-style intersection diagrams, short instructions,
-and distances. The application uses TypeScript and Node.js. It assumes an
-online connection and can use suitable free third-party services.
+A rally organizer selects waypoints on a map, calculates a driving route,
+inspects a roadbook, and can save the route as a local JSON file or print the
+roadbook using the browser, including to PDF where supported. The roadbook
+contains text, distances, and experimental tulip-style diagrams. Users must
+verify every instruction and diagram against real road conditions and rules.
 
-The first release does not require user accounts, server-side route storage, or
-route sharing. A future hub can add accounts, stored routes, and sharing
-without making the browser's local files dependent on a particular user account.
-The diagrams below describe the intended first release; future elements are
-explicitly marked.
+The current system has a browser frontend and a Node.js API. The API both
+prepares routes and produces instruction and diagram data; there is no separate
+public situation-generation API or server-side route storage. Accounts, route
+sharing, and a hub remain future work.
 
 ## C4 level 1: system context
 
 ```mermaid
 flowchart LR
     organizer["Person: Rally organizer<br/>Plans and exports routes"]
-    app["Software system: Rally Navigation Tool<br/>Creates routes and rallybooks"]
-    map["External system: Map display provider<br/>Map tiles or vector maps"]
-    route["External system: Routing provider<br/>Road-following routes"]
-    roads["External system: Road data provider<br/>Road topology and intersection data"]
-    hub["Future external actor: Community member<br/>Finds or shares routes"]
-    organizer -->|"Plans route, downloads file and PDF"| app
-    app -->|"Displays map data"| map
-    app -->|"Requests route geometry and metadata"| route
-    app -->|"Requests road network data"| roads
-    hub -.->|"Future: discovers and shares routes"| app
+    app["Software system: Rally Navigation Tool<br/>Creates routes and roadbooks"]
+    tiles["External: OpenStreetMap tile service<br/>Map display"]
+    osrm["External: OSRM-compatible service<br/>Driving routes"]
+    overpass["External: Overpass service<br/>OpenStreetMap road data"]
+    nominatim["External: Nominatim-compatible service<br/>Approximate location names"]
+    member["Future person: Community member<br/>Finds or shares routes"]
+    organizer -->|"Plans route, saves JSON, prints roadbook"| app
+    app -->|"Requests map tiles"| tiles
+    app -->|"Requests driving routes"| osrm
+    app -->|"Requests road geometry"| overpass
+    app -->|"Reverse-geocodes start and finish"| nominatim
+    member -.->|"Future: discovers and shares routes"| app
 ```
 
-One provider may fulfill multiple roles, but routing directions alone cannot
-be assumed to contain all branches needed for a tulip diagram.
+The same underlying OpenStreetMap data can support multiple roles, but services
+may use different data versions. A route or turn instruction alone does not
+reliably describe every road at a junction.
 
 ## C4 level 2: containers
 
@@ -51,186 +48,145 @@ be assumed to contain all branches needed for a tulip diagram.
 flowchart LR
     user["Rally organizer"]
     subgraph system["Rally Navigation Tool"]
-        web["Web application<br/>TypeScript in browser<br/>Map, route editor, preview,<br/>local files and PDF"]
-        api["API application<br/>Node.js + TypeScript<br/>Route preparation and<br/>situation generation"]
-        hub["Future hub services and storage<br/>Accounts, saved routes, sharing"]
+        web["Web application<br/>React + TypeScript in browser<br/>Map, route editor, roadbook,<br/>local JSON and browser printing"]
+        api["API application<br/>Node.js + TypeScript<br/>Route preparation, instructions<br/>and diagram data"]
+        hub["Future hub and storage<br/>Accounts, saved routes, sharing"]
     end
-    tiles["Map display provider"]
-    router["Routing provider"]
-    topology["Road data provider"]
-    user -->|"Uses HTTPS"| web
-    web -->|"HTTPS: route requests and<br/>intersection contexts"| api
-    web -->|"HTTPS: map tiles/data"| tiles
-    api -->|"HTTPS: routing requests"| router
-    api -->|"HTTPS: road network data"| topology
-    user -->|"Downloads/opens route file;<br/>downloads PDF"| web
+    tiles["OpenStreetMap tile service"]
+    router["OSRM-compatible routing service"]
+    roads["Overpass road data service"]
+    names["Nominatim-compatible reverse geocoding"]
+    user -->|"Uses web application"| web
+    web -->|"POST /api/routes: waypoints"| api
+    api -->|"Route, instructions and diagram data"| web
+    web -->|"Map tiles"| tiles
+    web -->|"Start and finish coordinates"| names
+    api -->|"Driving-route request"| router
+    api -->|"Junction and roundabout locations"| roads
+    user -->|"Saves/opens JSON; prints roadbook"| web
     web -.->|"Future: manage and share routes"| hub
 ```
 
 ### Understanding the containers and providers
 
-The proposed first version has a **web frontend** and one **Node.js API**.
-The API prepares routes and generates situations. A route hub for accounts,
-saved routes, and sharing is a future component; whether it is part of the
-same backend or a separate service is not yet decided.
+- **Web application:** React Leaflet displays the map and route. The browser
+  renders returned tulip data as SVG, stores a versioned route snapshot in a
+  local file, and uses the browser print dialog for printing or PDF output.
+- **API application:** one Node.js service calls OSRM, generates instructions,
+  and enriches supported diagrams with Overpass road geometry. It returns data,
+  not rendered images. Its internal responsibilities are not separately
+  deployed services.
+- **Map display provider:** the frontend currently uses OpenStreetMap's public
+  tile service. OpenStreetMap is the underlying geographic data; a tile
+  service renders map images from such data.
+- **Routing provider:** OSRM calculates a road-following path and maneuver
+  details for the chosen waypoints. The default is the public OSRM demo;
+  `OSRM_URL` can select another compatible service, including a self-hosted one.
+- **Road data provider:** Overpass supplies OpenStreetMap ways and node
+  geometry near reported junctions and roundabouts. These help identify other
+  roads as well as the chosen route. The diagrams do not establish which
+  physical roads are legal exits; access restrictions and signs are not
+  depicted. `OVERPASS_URL` selects the service.
+- **Reverse-geocoding provider:** the frontend uses Nominatim to obtain
+  approximate start and finish names. `VITE_NOMINATIM_URL` can select a
+  compatible endpoint at build time.
 
-The three providers describe roles, not necessarily three separate services:
-
-- **Map display provider:** supplies the tiles or map data displayed in the
-  frontend. OpenStreetMap provides the underlying geographic data; a tile
-  service can render that data for display.
-- **Routing provider:** calculates a road-following path between selected
-  waypoints. An existing engine such as OSRM can do this using OpenStreetMap
-  data. It can be accessed as a service or self-hosted; self-hosting also
-  requires operating the engine and maintaining its road data.
-- **Road data provider:** supplies road-network information around the route,
-  such as connected roads, their directions, and known restrictions. This
-  helps identify intersection arms for the tulip diagram; a route or turn
-  instruction alone may not describe all the other roads at a junction.
-
-For example, at a four-way junction, the routing provider identifies the
-route's chosen exit, while road data helps describe the other arms to draw.
-The roles may use the same OpenStreetMap data, and one service may fulfill
-multiple roles if it provides enough compatible information. Providers have
-not yet been selected; external services are not mandatory, although
-self-hosting introduces operational responsibilities.
-
-The browser generates the PDF from the same structured situations used in the
-preview, using a suitable browser-side library. The API returns diagram geometry,
-not an opaque image; the frontend draws the tulips for display and export.
-A future implementation could move PDF generation behind an API without
-changing the route domain model.
+Public services have usage policies, availability, privacy and capacity
+constraints; they are development defaults, not production commitments.
+Self-hosting services also requires maintaining their data and operations.
+See [frontend.md](frontend.md) and [api.md](api.md) for configuration,
+attribution and privacy considerations.
 
 ## C4 level 3: API application components
 
-This C3 diagram zooms into the **API application** container. Component
-boundaries are conceptual; they need not become separate deployable services.
+This diagram zooms into the API. The boxes describe code responsibilities,
+not independent services or a guarantee of interchangeable provider adapters.
 
 ```mermaid
 flowchart TB
     web["External container: Web application"]
-    router["External: Routing provider"]
-    roads["External: Road data provider"]
-    subgraph api["API application: Node.js + TypeScript"]
-        http["HTTP interface<br/>Validate requests and return errors"]
-        routeService["Route preparation<br/>Coordinate routing and topology"]
-        routeAdapter["Routing adapter<br/>Translate provider route"]
-        roadAdapter["Road-data adapter<br/>Translate road graph"]
-        match["Route/graph matching<br/>Find ordered intersection contexts"]
-        situations["Situation generator<br/>Classify maneuvers and distances"]
-        tulip["Tulip layout<br/>Produce normalized diagram geometry"]
+    router["External: OSRM-compatible service"]
+    roads["External: Overpass service"]
+    subgraph api["API application"]
+        server["Server setup<br/>src/server.ts"]
+        http["HTTP handler and OSRM integration<br/>src/app.ts"]
+        instructions["Instruction and initial tulip generation<br/>src/instructions.ts + src/tulip.ts"]
+        geometry["Road matching and diagram enrichment<br/>src/roadGeometry.ts"]
     end
-    web -->|"Waypoints; intersection contexts"| http
-    http --> routeService
-    routeService --> routeAdapter
-    routeService --> roadAdapter
-    routeService --> match
-    routeAdapter --> router
-    roadAdapter --> roads
-    routeAdapter --> match
-    roadAdapter --> match
-    http --> situations
-    situations --> tulip
-    http -->|"Route, contexts, situations, warnings"| web
+    server --> http
+    web -->|"POST waypoints"| http
+    http -->|"Driving route request"| router
+    router -->|"Route and maneuvers"| http
+    http --> instructions
+    instructions -->|"Instructions and initial diagram data"| http
+    http --> geometry
+    geometry -->|"Road geometry query"| roads
+    roads -->|"OSM ways and nodes"| geometry
+    geometry -->|"Enriched instructions or reasons"| http
+    http -->|"Route, instructions and diagrams"| web
 ```
 
-The matching and situation-generation responsibilities are separate: route
-preparation determines which roads and intersections are involved; generation
-turns a supplied context into a human-readable, renderable situation.
+The frontend's `TulipDiagram.tsx` and `tulipGeometry.ts` render the results.
+`src/roundaboutSources.ts` contains helpers for other preview approaches, but
+the current Overpass-only flow does not use them. The API integrates providers
+directly rather than exposing separate route and situation-generation endpoints.
 
-## Main flow and contracts
+## Current flow and contracts
 
-These are proposed logical contracts, not finalized HTTP schemas.
+1. The browser sends 2 to 50 ordered waypoints to `POST /api/routes`. The API
+   validates them and requests a driving route and maneuver steps from OSRM.
+2. The API validates the response, generates text instructions and initial
+   diagram data, then queries Overpass for supported junctions and
+   roundabouts. It matches available road geometry to the route; ambiguous or
+   unavailable diagrams are withheld or carry an explanation.
+3. The API returns route geometry, distance, duration and instructions,
+   including diagram data or `null` and a reason. The browser displays the
+   roadbook and renders the same view for browser printing.
+4. An exported version 1 JSON file stores ordered waypoints, the route response
+   and optional header metadata. Import validates the file and restores the
+   snapshot without recalculating it. It does not contain a separate full
+   intersection-context collection, map-data version or generation timestamp.
+   Missing header locations can cause reverse-geocoding requests on import.
 
-1. The browser sends an ordered list of waypoints to a route-preparation API.
-   The API obtains a route from a routing provider, obtains compatible road
-   topology, and matches the route to that topology. It returns route geometry,
-   ordered intersection contexts, source/version metadata, and warnings.
-2. The browser sends intersection contexts and relevant cumulative route
-   distances to a situation-generation API. Each context needs a stable
-   per-route identifier, location, incoming and chosen outgoing road, all known
-   traversable arms, relevant road restrictions and confidence/completeness
-   information. Source bearings must have a documented reference and units.
-3. The generation API validates the input and returns ordered situations:
-   context identifier, short instruction, cumulative distance, distance since
-   the previous situation, normalized diagram geometry, and any warnings.
-   Distances are measured along the routed path, not straight lines.
-4. The browser displays the route and situations, then renders those same
-   situations for PDF export. The PDF should include the route title, ordered
-   tulips, instructions, and both cumulative and interval distances. A visible
-   warning accompanies any incomplete or uncertain situation.
-5. A versioned local file contains the route title, waypoints, route geometry,
-   contexts, generated situations, source attribution/metadata, and generation
-   timestamp. Opening a file validates its schema and version. Unsupported or
-   malformed files produce an explicit error. The file is a snapshot; reopening
-   does not silently re-route or regenerate it, as map data may have changed.
-
-The final wire format and endpoint names are implementation decisions. Shared
-TypeScript domain types help consistency, but runtime validation is required
-for browser files and all external input.
+The API uses GeoJSON `[longitude, latitude]` coordinates, metres and seconds;
+request waypoints use named latitude and longitude fields. See
+[api.md](api.md) for the actual HTTP contract and [frontend.md](frontend.md)
+for file and print behavior.
 
 ## Handling real road networks
 
-- Route geometry by itself does not reliably identify every intersection or
-  alternative arm. The selected providers must supply enough compatible
-  topology, or the feature must explicitly warn that a situation is incomplete.
-- Match the route to road-network topology; a crossing drawn on a map is not
-  automatically an intersection. Consider one-way restrictions, grade
-  separation, roundabouts, closely spaced junctions, route direction, and
-  duplicate or missing map data.
-- For ambiguous or missing matches, do not invent branches or silently produce
-  a confident instruction. Surface uncertainty in the preview and exported
-  PDF; clearly identify situations needing manual verification.
-- Tulips should have a documented incoming-direction convention and distinguish
-  the chosen exit from other known arms. Geometry and text derive from the same
-  normalized situation. The exact visual conventions need examples and user
-  review.
-- Treat provider coverage, accuracy, updates, rate limits, acceptable use,
-  licensing and attribution as integration constraints. Public OpenStreetMap
-  infrastructure is not an unlimited production API; select services whose
-  published policies fit the intended traffic, or arrange suitable hosting.
-  Keep map and data attribution visible as required, including in exported
-  artifacts when applicable.
-- This is a planning aid, not a guarantee of road legality or safety. Users
-  should verify the route, restrictions and current road conditions.
+- OSRM reports maneuvers, not necessarily every intersection on the route.
+  Overpass data can be incomplete, and its map version may differ from OSRM's.
+- A crossing on a map is not automatically a connected junction. Complex
+  junctions, roundabouts, road restrictions, grade separation and closely
+  spaced roads can be difficult to represent accurately.
+- Unmatched diagrams are not replaced with guessed road arms. A missing warning
+  does not guarantee correctness; check all diagrams, exits and instructions
+  before using a roadbook.
+- Some non-driving path types are filtered using OSM tags, but physical roads
+  with restricted access can still appear. The diagram is not a legal-access
+  determination.
+- Public infrastructure has limits and terms. Review provider policies,
+  attribution, privacy and capacity before deployment. Saved routes can become
+  stale; importing one does not regenerate its diagrams.
 
 ## Proposed future hub
 
-Add authentication, route ownership, server-side route storage, and explicit
-private/public sharing. Start with private routes; publishing should require a
-deliberate action. Reuse the versioned route model with ownership and sharing
-metadata stored separately. Decide account provider, database, moderation,
-privacy, access control, and route lifecycle when the hub is scoped. No hub
-service is required for local-file workflows.
+Accounts, ownership, server-side route storage and deliberate private/public
+sharing are not implemented. Whether the hub will extend the existing API or
+be a separate service is undecided. Decide authentication, database,
+moderation, access control, privacy and route lifecycle when scoping it; local
+files should not depend on a particular user account.
 
-## Nonfunctional design considerations
+## Deployment and open decisions
 
-- Deploy the browser and API over HTTPS; validate request sizes, coordinates,
-  waypoint counts, file content, and provider responses. Avoid accepting
-  arbitrary user-provided provider URLs.
-- Design explicit validation, provider-unavailable, rate-limit, and
-  incomplete-data errors. Never substitute a successful-looking rallybook for
-  a failed route or missing intersection data.
-- Avoid logging precise route coordinates unnecessarily. Opening a local
-  snapshot should not automatically upload it; route calculations and
-  situation-generation requests send the necessary route data to the API.
-- Set accessible labels and keyboard controls where the selected map UI allows;
-  present textual instructions alongside visual tulips.
-- Test domain logic with small known road networks and expected situations,
-  then exercise provider adapters with representative integration fixtures.
-  Verify local-file round trips, validation, PDF content, attribution, and
-  warnings. Provider integration should also be checked against real services
-  in an appropriate test environment.
+The API currently listens on loopback and does not serve the frontend. A
+public deployment needs HTTPS and an appropriately configured reverse proxy,
+plus review of access control, rate limits, monitoring and provider terms.
+There is currently no authentication or API rate limiting.
 
-## Open decisions
-
-- Exact map, routing, and topology providers and whether their data versions can
-  be reliably matched; cost, terms, attribution, capacity, and coverage.
-- Exact tulip conventions, roundabout representation, supported road types,
-  unsupported-data behavior, and whether users can correct a situation.
-- Route-file schema and migration policy, API schemas, distance units and
-  language/localization, and PDF page layout.
-- Hosting, framework/library choices, traffic assumptions, and operational
-  monitoring.
-- Future hub requirements, sharing permissions, privacy, moderation, and data
-  retention.
+Further decisions include production provider and hosting choices, how to
+handle incompatible map versions, improvements to tulip and roundabout
+representations, manual correction of situations, file-format migrations,
+localization, print layout and future hub requirements. The
+[decision record](documentation.md) explains why current choices were made.
